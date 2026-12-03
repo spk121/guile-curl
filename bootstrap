@@ -1,2 +1,9 @@
 #!/bin/sh
-autoreconf -vi
+# Generate the configure script and Makefiles from a repository checkout.
+#
+# guile-curl does not use gettext for translations, but some versions of
+# autoreconf (for example in Debian unstable) run autopoint anyway.
+# autopoint then refuses to replace build-aux/config.rpath, which is kept
+# in this repository for gettext's lib-link.m4 (needed by Guile's
+# guile.m4), and bootstrapping fails.  Skip autopoint.
+AUTOPOINT=true exec autoreconf -vi "$@"
