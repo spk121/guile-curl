@@ -636,9 +636,12 @@ the boundaries."
       (setopt-ok? h 'sslkey-blob "not a key"))
     (test-equal "a blob rejects other types"
       #f (setopt-ok? h 'sslcert-blob 42))
-    ;; The options above do not affect a plain HTTP request.
-    (curl-easy-setopt h 'sslcert-blob #vu8())
-    (curl-easy-setopt h 'sslkey-blob #vu8())
+    ;; An empty blob clears the option.  (Newer versions of libcurl reject
+    ;; a blob of length 0, so guile-curl passes NULL instead.)
+    (test-assert "an empty blob clears sslcert-blob"
+      (setopt-ok? h 'sslcert-blob #vu8()))
+    (test-assert "an empty string clears sslkey-blob"
+      (setopt-ok? h 'sslkey-blob ""))
     (test-equal "the handle still works" "GET\n" (curl-easy-perform h)))
 
   (let ((h (make-handle)))

@@ -1044,7 +1044,7 @@ contains the Unicode code points U+0000 through U+00FF.
 A bytevector, or a string that only contains the Unicode code points
 U+0000 through U+00FF, holding data such as a certificate or a key in
 memory.  libcurl copies it, so it may be changed after the option is
-set.
+set.  An empty bytevector or string clears the option.
 
 @item slist
 A list containing zero or more strings. The scheme string is converted
