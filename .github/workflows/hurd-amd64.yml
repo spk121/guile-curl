@@ -32,8 +32,9 @@ jobs:
       uses: spk121/hurd-vm@v1
       with:
         sync: scp
+        # The settings used by spk121/guile-build and hurd-vm's own tests;
+        # with mem: 4096 the VM never answered on SSH.
         cpu: 4
-        mem: 4096
         prepare: |
           apt-get update
           apt-get install -y --no-install-recommends \
