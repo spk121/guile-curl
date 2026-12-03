@@ -50,6 +50,10 @@ jobs:
             guile-3.0-dev \
             libcurl4-openssl-dev
         run: |
+          # hurd-vm runs this with 'sh' after 'set -eu'.  Turn errexit off,
+          # so that a failing phase is recorded and the script still exits
+          # 0, which hurd-vm needs in order to copy the logs back.
+          set +e
           set -u
           export LANG=C.UTF-8
 
