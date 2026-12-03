@@ -1,3 +1,21 @@
+For Release 1.0.1 - Nov 25, 2026
+
+    - The httppost option, removed in 1.0.0, is back, for programs
+      written for earlier versions.  It is now another name for the
+      mimepost option: it takes the same list of fields and sends exactly
+      the same request, built with libcurl's MIME API, so the deprecated
+      curl_formadd API stays removed.  New code should use mimepost.
+    - Note for users of 0.10 and earlier: in those versions a form given
+      with httppost was never actually sent, because of a bug.  It is now
+      sent as a multipart/form-data POST, as intended.
+    - An empty bytevector or string now clears a blob option, such as
+      sslcert-blob.  Newer versions of libcurl reject an empty blob, so
+      setting one raised an error and a blob option could not be unset.
+    - ./bootstrap no longer fails with autotools that run autopoint, as
+      in Debian unstable.
+    - guile-curl is now built and tested on Debian GNU/Hurd (hurd-amd64)
+      in CI, to track down the check_type failure reported there.
+
 For Release 1.0.0 - Nov 23, 2026
 
     - Forms now use libcurl's MIME API (curl_mime_init and related
@@ -61,6 +79,16 @@ For Release 1.0.0 - Nov 23, 2026
       to fix HTTPS certificate errors without turning off verification.
     - Building from the repository requires gettext, for Guile's
       guile.m4 macros.
+
+    THANKS
+
+    Thanks to everyone who contributed to this release:
+
+    - Nala Ginrut, for curl-easy-perform-to-fd, curl-easy-progress and
+      curl-easy-cancel!
+    - Simon (jas4711 on GitHub), for reporting the check_type failure on
+      hurd-amd64
+    - methuselah-0 on GitHub, for reporting failing HTTPS requests
 
 For Release 0.9 - Jan 19, 2021
 

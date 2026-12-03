@@ -216,15 +216,24 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
     {
       if (_scm_can_convert_to_byte_data (param))
         {
-          /* CURL_BLOB_COPY makes curl copy the data, so it can be freed
-             here.  */
-          struct curl_blob blob;
           size_t len;
           uint8_t *m = _scm_convert_to_byte_data (param, &len);
-          blob.data = m ? (void *) m : (void *) "";
-          blob.len = len;
-          blob.flags = CURL_BLOB_COPY;
-          code = curl_easy_setopt (c_handle->handle, c_option, &blob);
+          if (len == 0)
+            /* An empty bytevector or string clears the option.  libcurl
+               only accepts NULL for that: newer versions reject a blob
+               of length 0 with CURLE_BAD_FUNCTION_ARGUMENT.  */
+            code = curl_easy_setopt (c_handle->handle, c_option,
+                                     (struct curl_blob *) NULL);
+          else
+            {
+              /* CURL_BLOB_COPY makes curl copy the data, so it can be
+                 freed here.  */
+              struct curl_blob blob;
+              blob.data = m;
+              blob.len = len;
+              blob.flags = CURL_BLOB_COPY;
+              code = curl_easy_setopt (c_handle->handle, c_option, &blob);
+            }
           free (m);
         }
       else
