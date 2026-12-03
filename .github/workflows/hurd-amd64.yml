@@ -1,0 +1,119 @@
+name: Debian GNU/Hurd 64-bit w/ Guile 3.0
+
+# Builds and tests guile-curl on Debian GNU/Hurd (hurd-amd64), in a QEMU
+# VM started by spk121/hurd-vm.  Added for
+# https://github.com/spk121/guile-curl/issues/18 (check_type aborted on
+# Debian's hurd-amd64 buildd).
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test on hurd-amd64
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+    - uses: actions/checkout@v6
+
+    # hurd-vm copies files back from the VM only when 'run' succeeds, so
+    # the script below always exits 0, after recording each phase's exit
+    # status in hurd-status.  The last step fails the job if any phase
+    # failed, after the logs have been uploaded.
+    - name: Build and test in a Debian GNU/Hurd VM
+      uses: spk121/hurd-vm@v1
+      with:
+        sync: scp
+        cpu: 4
+        mem: 4096
+        prepare: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential \
+            autoconf \
+            automake \
+            libtool \
+            pkg-config \
+            gettext \
+            autopoint \
+            texinfo \
+            ca-certificates \
+            guile-3.0 \
+            guile-3.0-dev \
+            libcurl4-openssl-dev
+        run: |
+          set -u
+          export LANG=C.UTF-8
+
+          # Record what this run used: the Hurd release, and the Debian
+          # packages for Guile and libcurl.
+          {
+            uname -a
+            apt-cache policy guile-3.0 guile-3.0-dev libcurl4-openssl-dev
+            guile --version | head -n 1
+            echo "libcurl $(pkg-config --modversion libcurl)"
+          } 2>&1 | tee hurd-environment.log
+
+          : > hurd-status
+          phase () {
+            name=$1
+            shift
+            echo "=== $name: $*"
+            "$@" > "hurd-$name.log" 2>&1
+            status=$?
+            echo "$name $status" >> hurd-status
+            tail -n 40 "hurd-$name.log"
+            echo "=== $name exited with status $status"
+            return $status
+          }
+
+          phase bootstrap ./bootstrap &&
+            phase configure ./configure &&
+            phase make make -j"$(nproc)" &&
+            phase check make check
+
+          # Show the test results here as well as in the uploaded logs.
+          for log in test-suite.log check_type.log; do
+            if [ -f "$log" ]; then
+              echo "=== $log"
+              cat "$log"
+            fi
+          done
+          exit 0
+
+    - name: Upload logs
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: hurd-amd64-logs
+        path: |
+          hurd-*.log
+          hurd-status
+          config.log
+          test-suite.log
+          check_type.log
+          test/*.log
+        if-no-files-found: ignore
+
+    - name: Check the result
+      run: |
+        if [ ! -f hurd-status ]; then
+          echo "No results were copied back from the Hurd VM."
+          exit 1
+        fi
+        cat hurd-status
+        # Every phase must have run and exited with status 0.
+        for phase in bootstrap configure make check; do
+          if ! grep -qx "$phase 0" hurd-status; then
+            echo "Phase '$phase' failed or did not run; see the hurd-amd64-logs artifact."
+            exit 1
+          fi
+        done
