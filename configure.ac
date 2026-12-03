@@ -46,10 +46,11 @@ AC_CONFIG_MACRO_DIR([m4])
 #
 # 1.0.0 is 3:0:0 (was 2:2:0): interfaces were removed (the httppost
 # conversion functions and the CURLOPT_HTTPPOST binding) and added.
-# 1.0.1 is still 3:0:0: the library's source (src/) did not change; the
-# restored httppost option is defined in the Scheme module.
+# 1.0.1 is 3:1:0: the library's source changed (empty blob options) but
+# no interface did.  (The restored httppost option is defined in the
+# Scheme module.)
 LIBGUILE_CURL_MAJOR=3
-LIBGUILE_CURL_INTERFACE="3:0:0"
+LIBGUILE_CURL_INTERFACE="3:1:0"
 AC_SUBST(LIBGUILE_CURL_MAJOR)
 AC_SUBST(LIBGUILE_CURL_INTERFACE)
 

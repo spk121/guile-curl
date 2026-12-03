@@ -8,6 +8,13 @@ For Release 1.0.1 - Nov 25, 2026
     - Note for users of 0.10 and earlier: in those versions a form given
       with httppost was never actually sent, because of a bug.  It is now
       sent as a multipart/form-data POST, as intended.
+    - An empty bytevector or string now clears a blob option, such as
+      sslcert-blob.  Newer versions of libcurl reject an empty blob, so
+      setting one raised an error and a blob option could not be unset.
+    - ./bootstrap no longer fails with autotools that run autopoint, as
+      in Debian unstable.
+    - guile-curl is now built and tested on Debian GNU/Hurd (hurd-amd64)
+      in CI, to track down the check_type failure reported there.
 
 For Release 1.0.0 - Nov 23, 2026
 
