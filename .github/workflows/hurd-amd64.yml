@@ -92,6 +92,16 @@ jobs:
               cat "$log"
             fi
           done
+          # If a test script died, test-suite.log is not written, so also
+          # show the end of each test's own log.
+          if ! grep -qx "check 0" hurd-status; then
+            for log in test/*.log; do
+              if [ -f "$log" ]; then
+                echo "=== end of $log"
+                tail -n 60 "$log"
+              fi
+            done
+          fi
           exit 0
 
     - name: Upload logs
