@@ -25,7 +25,7 @@ AC_CONFIG_AUX_DIR([build-aux])
 AM_INIT_AUTOMAKE([subdir-objects -Wall foreign])
 PKG_PROG_PKG_CONFIG
 AC_PROG_CC
-AC_CONFIG_SRCDIR([config.h.in])
+AC_CONFIG_SRCDIR([src/main.c])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_MACRO_DIR([m4])
 
@@ -41,26 +41,22 @@ AC_CONFIG_MACRO_DIR([m4])
 #    and set REVISION to 0.
 #  - If any interface was added, increment AGE.
 #  - If any interface was removed or changed incompatibly, set AGE to 0.
-# LIBGUILE_CURL_MAJOR is CURRENT - AGE, the major number in the library's
-# file name (libguile-curl.so.MAJOR).
+# CURRENT - AGE is the major number in the library's file name
+# (libguile-curl.so.MAJOR).
 #
 # 1.0.0 is 3:0:0 (was 2:2:0): interfaces were removed (the httppost
 # conversion functions and the CURLOPT_HTTPPOST binding) and added.
 # 1.0.1 is 3:1:0: the library's source changed (empty blob options) but
 # no interface did.  (The restored httppost option is defined in the
 # Scheme module.)
-LIBGUILE_CURL_MAJOR=3
 LIBGUILE_CURL_INTERFACE="3:1:0"
-AC_SUBST(LIBGUILE_CURL_MAJOR)
-AC_SUBST(LIBGUILE_CURL_INTERFACE)
+AC_SUBST([LIBGUILE_CURL_INTERFACE])
 
 ##################
 # Check for Programs
 AC_CANONICAL_HOST
-AC_PROG_INSTALL
 AM_PROG_AR
 LT_INIT([disable-fast-install win32-dll disable-static shared])
-AC_PROG_MKDIR_P
 
 
 ##################
@@ -118,7 +114,6 @@ tmp_CPPFLAGS="$CPPFLAGS"
 CPPFLAGS="$CPPFLAGS $CURL_CFLAGS $GUILE_CFLAGS"
 AC_CHECK_HEADER([curl/curl.h], ,
                 [AC_MSG_ERROR([<curl.h> was not found])])
-AC_CHECK_FUNCS([pwrite])
 AC_CHECK_HEADERS([libguile.h], ,
                  [AC_MSG_ERROR([<libguile.h> was not found])])
 CPPFLAGS="$tmp_CPPFLAGS"
@@ -171,6 +166,9 @@ AS_IF([test "x$enable_hardening" = xyes],
 
 ##################
 # Check for library functions
+
+dnl pwrite is needed for curl-easy-perform-to-fd with an offset.
+AC_CHECK_FUNCS([pwrite])
 
 ##################
 # Check for system services
