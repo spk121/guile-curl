@@ -68,7 +68,7 @@ AM_CFLAGS = \
 	$(CURL_CFLAGS) \
 	$(GUILE_CFLAGS)
 
-ETAGS_ARGS = src/curl.scm
+ETAGS_ARGS = module/curl.scm
 
 src_libguile_curl_la_LDFLAGS = \
  -version-info $(LIBGUILE_CURL_INTERFACE)
