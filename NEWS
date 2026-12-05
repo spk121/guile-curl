@@ -11,6 +11,12 @@ For Release 1.0.1 - Dec 5, 2026
     - An empty bytevector or string now clears a blob option, such as
       sslcert-blob.  Newer versions of libcurl reject an empty blob, so
       setting one raised an error and a blob option could not be unset.
+    - By default, the Guile module, its compiled form and the extension
+      are now installed in the directories that Guile reports, so that
+      Guile finds them without any setup, whatever --prefix is.  The new
+      configure option --with-gnu-filesystem-hierarchy installs them in
+      the GNU directories under --prefix instead, as before; make
+      distcheck uses it.
     - ./bootstrap no longer fails with autotools that run autopoint, as
       in Debian unstable.
     - guile-curl is now built and tested on Debian GNU/Hurd (hurd-amd64)

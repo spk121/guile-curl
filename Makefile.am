@@ -41,6 +41,10 @@ dist_example_DATA = doc/ex_http_simple_get.scm \
 # In make distcheck, avoid building a doc format that requires TeX.
 AM_DISTCHECK_DVI_TARGET = html
 
+# make distcheck installs under its own prefix, so install in the GNU
+# directories under that prefix rather than in the ones Guile reports.
+AM_DISTCHECK_CONFIGURE_FLAGS = --with-gnu-filesystem-hierarchy
+
 ###################
 #  libguile-curl  #
 ###################

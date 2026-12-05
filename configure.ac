@@ -87,11 +87,33 @@ m4_ifndef([AC_LIB_LINKFLAGS_FROM_LIBS],
 GUILE_FLAGS
 GUILE_SITE_DIR
 
+AC_ARG_WITH([gnu-filesystem-hierarchy],
+            [AS_HELP_STRING([--with-gnu-filesystem-hierarchy],
+                            [Strictly follow GNU Filesystem Hierarchy when installing, instead of querying Guile to discover the install directories that it expects.])],
+            [AS_CASE(["$withval"],
+                     [yes|no], [],
+                     [AC_MSG_ERROR([bad value $withval for --with-gnu-filesystem-hierarchy])])],
+            [with_gnu_filesystem_hierarchy=no])
+
 dnl Installation directories for the Scheme module (.scm), its compiled
 dnl form (.go) and the extension library.  Makefile.am uses these.
-guilemoduledir="${datadir}/guile/site/$GUILE_EFFECTIVE_VERSION"
-guileobjectdir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/site-ccache"
-guileextensiondir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/extensions"
+dnl
+dnl By default they are the directories this Guile reports, so that it
+dnl finds guile-curl without any setup; --prefix does not change them.
+dnl With --with-gnu-filesystem-hierarchy they follow the GNU directory
+dnl variables (${datadir}, ${libdir} and so ${prefix}), which make
+dnl distcheck needs.  A directory that Guile does not report falls back
+dnl to the GNU one.
+gnu_guilemoduledir="${datadir}/guile/site/$GUILE_EFFECTIVE_VERSION"
+gnu_guileobjectdir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/site-ccache"
+gnu_guileextensiondir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/extensions"
+AS_IF([test "x$with_gnu_filesystem_hierarchy" = xyes],
+      [guilemoduledir=$gnu_guilemoduledir
+       guileobjectdir=$gnu_guileobjectdir
+       guileextensiondir=$gnu_guileextensiondir],
+      [guilemoduledir=${GUILE_SITE:-$gnu_guilemoduledir}
+       guileobjectdir=${GUILE_SITE_CCACHE:-$gnu_guileobjectdir}
+       guileextensiondir=${GUILE_EXTENSION:-$gnu_guileextensiondir}])
 AC_SUBST([guilemoduledir])
 AC_SUBST([guileobjectdir])
 AC_SUBST([guileextensiondir])
@@ -210,6 +232,13 @@ guile_curl_check_dir ()
     fi
   fi
 }
+
+guile_curl_moduledir_expanded=`guile_curl_expand_dir "$guilemoduledir"`
+guile_curl_objectdir_expanded=`guile_curl_expand_dir "$guileobjectdir"`
+guile_curl_extensiondir_expanded=`guile_curl_expand_dir "$guileextensiondir"`
+AC_MSG_NOTICE([The Guile module will be installed in $guile_curl_moduledir_expanded])
+AC_MSG_NOTICE([The compiled Guile module will be installed in $guile_curl_objectdir_expanded])
+AC_MSG_NOTICE([The Guile extension will be installed in $guile_curl_extensiondir_expanded])
 
 guile_curl_check_dir "Guile modules" "$guilemoduledir" "$GUILE_SITE" GUILE_LOAD_PATH
 guile_curl_check_dir "compiled Guile modules" "$guileobjectdir" "$GUILE_SITE_CCACHE" GUILE_LOAD_COMPILED_PATH

@@ -23,6 +23,14 @@ This is an autotools build, so usually building is a "./configure &&
 make && make install" sort of thing.  It requires Guile 3.0 or 2.2 and
 libcurl 7.76.0 or later.
 
+By default, the Guile module, its compiled form and the extension
+library are installed in the directories that Guile reports, so that
+Guile finds them without any setup; --prefix does not change those
+three.  To install them under --prefix instead, following the GNU
+directory layout, configure with --with-gnu-filesystem-hierarchy, and
+then add the directories that configure reports to GUILE_LOAD_PATH,
+GUILE_LOAD_COMPILED_PATH and GUILE_EXTENSIONS_PATH.
+
 For information on how to use it, there is a manual in the doc/
 directory.
 
