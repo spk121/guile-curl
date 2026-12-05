@@ -1,4 +1,5 @@
-;; This code requires Guile-1.8 or greater
+;; Fetch a web page and display it.  Requires guile-curl with Guile 2.2
+;; or 3.0.
 (use-modules (curl))
 
 (define handle (curl-easy-init))
