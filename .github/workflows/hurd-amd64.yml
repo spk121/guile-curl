@@ -24,12 +24,12 @@ jobs:
     steps:
     - uses: actions/checkout@v6
 
-    # hurd-vm copies files back from the VM only when 'run' succeeds, so
-    # the script below always exits 0, after recording each phase's exit
-    # status in hurd-status.  The last step fails the job if any phase
-    # failed, after the logs have been uploaded.
+    # The script records each phase's exit status in hurd-status, prints
+    # the test logs, and then fails the step if any phase failed.  hurd-vm
+    # v2 copies the work tree back to the runner even when 'run' fails, so
+    # the logs are always there for the upload step.
     - name: Build and test in a Debian GNU/Hurd VM
-      uses: spk121/hurd-vm@v1
+      uses: spk121/hurd-vm@v2
       with:
         sync: scp
         # The settings used by spk121/guile-build and hurd-vm's own tests;
@@ -52,8 +52,8 @@ jobs:
             libcurl4-openssl-dev
         run: |
           # hurd-vm runs this with 'sh' after 'set -eu'.  Turn errexit off,
-          # so that a failing phase is recorded and the script still exits
-          # 0, which hurd-vm needs in order to copy the logs back.
+          # so that a failing phase is recorded and the diagnostics below
+          # still run; the end of the script sets the step's result.
           set +e
           set -u
           export LANG=C.UTF-8
@@ -102,7 +102,15 @@ jobs:
               fi
             done
           fi
-          exit 0
+
+          # Every phase must have run and exited with status 0.
+          cat hurd-status
+          for p in bootstrap configure make check; do
+            if ! grep -qx "$p 0" hurd-status; then
+              echo "Phase '$p' failed or did not run; see the hurd-amd64-logs artifact."
+              exit 1
+            fi
+          done
 
     - name: Upload logs
       if: always()
@@ -114,21 +122,7 @@ jobs:
           hurd-status
           config.log
           test-suite.log
+  
           check_type.log
           test/*.log
         if-no-files-found: ignore
-
-    - name: Check the result
-      run: |
-        if [ ! -f hurd-status ]; then
-          echo "No results were copied back from the Hurd VM."
-          exit 1
-        fi
-        cat hurd-status
-        # Every phase must have run and exited with status 0.
-        for phase in bootstrap configure make check; do
-          if ! grep -qx "$phase 0" hurd-status; then
-            echo "Phase '$phase' failed or did not run; see the hurd-amd64-logs artifact."
-            exit 1
-          fi
-        done
