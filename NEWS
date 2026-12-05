@@ -1,4 +1,4 @@
-For Release 1.0.1 - Nov 25, 2026
+For Release 1.0.1 - Dec 5, 2026
 
     - The httppost option, removed in 1.0.0, is back, for programs
       written for earlier versions.  It is now another name for the
