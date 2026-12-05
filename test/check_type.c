@@ -1,6 +1,6 @@
 /* Test driver for type functions for guile-curl
 
-   Copyright (c) 2014, 2021 Michael L. Gran
+   Copyright (c) 2014, 2021, 2026 Michael L. Gran
 
    This program is free software: you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
