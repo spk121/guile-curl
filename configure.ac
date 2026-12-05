@@ -180,27 +180,39 @@ AS_IF([test "x$enable_hardening" = xyes],
 AC_CONFIG_FILES([Makefile])
 AC_OUTPUT
 
-if test "$guilemoduledir" != "$GUILE_SITE"; then
-   # Guile has a different prefix than this module
-   AC_MSG_WARN([]
-   [The Guile modules will be installed in '${guilemoduledir}'.]
-   [This Guile expects them in ${GUILE_SITE}.]
-   [If these differ, you may have to adjust the `GUILE_LOAD_PATH' environment]
-   [variable.])
-fi
+dnl Warn if the module, its compiled form or the extension will not be
+dnl installed where this Guile looks for them.  The installation
+dnl directories refer to ${prefix} and so on, so expand them first, as
+dnl make install will.
+guile_curl_expand_dir ()
+{
+  guile_curl_save_prefix=$prefix
+  guile_curl_save_exec_prefix=$exec_prefix
+  test "x$prefix" = xNONE && prefix=$ac_default_prefix
+  test "x$exec_prefix" = xNONE && exec_prefix=$prefix
+  guile_curl_dir=$1
+  while :; do
+    case $guile_curl_dir in
+      *'$'*) eval "guile_curl_dir=\"$guile_curl_dir\"" ;;
+      *) break ;;
+    esac
+  done
+  prefix=$guile_curl_save_prefix
+  exec_prefix=$guile_curl_save_exec_prefix
+  echo "$guile_curl_dir"
+}
 
-if test "x$GUILE_SITE_CCACHE" != "x"; then
-if test "$guileobjectdir" != "$GUILE_SITE_CCACHE"; then
-   AC_MSG_WARN([]
-   [The compiled Guile modules will be installed in ${guileobjectdir}.]
-   [This Guile expects them in ${GUILE_SITE_CCACHE}.])
-fi
-fi
+# guile_curl_check_dir WHAT DIR GUILE-DIR ENV-VARIABLE
+guile_curl_check_dir ()
+{
+  if test "x$3" != "x"; then
+    guile_curl_expanded=`guile_curl_expand_dir "$2"`
+    if test "x$guile_curl_expanded" != "x$3"; then
+      AC_MSG_WARN([The $1 will be installed in $guile_curl_expanded, but this Guile looks for them in $3.  You may need to add that directory to $4.])
+    fi
+  fi
+}
 
-if test "x$GUILE_EXTENSION" != "x"; then
-if test "$guileextensiondir" != "$GUILE_EXTENSION"; then
-   AC_MSG_WARN([]
-   [The Guile extensions will be installed in ${guileextensiondir}.]
-   [This Guile expects them in ${GUILE_EXTENSION}.])
-fi
-fi
+guile_curl_check_dir "Guile modules" "$guilemoduledir" "$GUILE_SITE" GUILE_LOAD_PATH
+guile_curl_check_dir "compiled Guile modules" "$guileobjectdir" "$GUILE_SITE_CCACHE" GUILE_LOAD_COMPILED_PATH
+guile_curl_check_dir "Guile extensions" "$guileextensiondir" "$GUILE_EXTENSION" GUILE_EXTENSIONS_PATH
