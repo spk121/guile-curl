@@ -1,0 +1,124 @@
+# Makes the source tarball of a release with `make distcheck' and
+# attaches it, with its SHA-256 checksum, to the GitHub release of its
+# tag, with the release's entry in NEWS as the notes.
+#
+# It runs when a release tag (such as v1.0.1) is pushed, and when asked
+# for by hand, from the Actions page (Release, Run workflow), for a tag
+# that already exists.
+#
+# `make distcheck' makes the tarball from what the tag holds, then
+# unpacks it, builds it, runs its tests and installs it; so a tarball
+# that is attached has done all of that.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (it must already exist)'
+        required: true
+
+permissions:
+  contents: write   # to make the release and attach files to it
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  DEBIAN_FRONTEND: noninteractive
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
+      # ./bootstrap needs the autotools and gettext (for Guile's
+      # guile.m4); the manual needs texinfo.
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake libtool pkg-config gettext texinfo make gcc \
+            guile-3.0-dev libcurl4-openssl-dev
+
+      - name: Bootstrap and configure
+        run: |
+          ./bootstrap
+          ./configure --with-gnu-filesystem-hierarchy
+
+      # A tag v1.0.1 has to be of the tree whose configure.ac says 1.0.1
+      # and whose NEWS has an entry "For Release 1.0.1 - <date>".  The
+      # entry becomes the release's notes, with its indentation removed
+      # (Markdown would show indented text as code) and each item on one
+      # line, since GitHub breaks the lines of a release's notes where
+      # they break.
+      - name: Check the version, and take the notes from NEWS
+        id: notes
+        run: |
+          version=$(sed -n 's/^VERSION = //p' Makefile)
+          package=$(sed -n 's/^PACKAGE = //p' Makefile)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::the tag is $TAG, but configure.ac says $version"
+            exit 1
+          fi
+          awk -v v="$version" '
+            function flush() { if (buf != "") print buf; buf = "" }
+            /^For Release / { on = ($3 == v); if (on) found = 1; next }
+            !on { next }
+            /^[[:space:]]*$/ { flush(); print ""; next }
+            {
+              line = $0; sub(/^    /, "", line)
+              match(line, /^ */); ind = RLENGTH; text = substr(line, ind + 1)
+              if (text ~ /^- /) { flush(); buf = (ind >= 2 ? "  " : "") text }
+              else buf = (buf == "" ? text : buf " " text)
+            }
+            END { flush(); if (!found) exit 1 }
+          ' NEWS > notes.md || {
+            echo "::error::NEWS has no entry for $version"
+            exit 1
+          }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tarball=$package-$version.tar.gz" >> "$GITHUB_OUTPUT"
+          cat notes.md
+
+      - name: Make and check the tarball
+        run: make distcheck
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-logs (release)
+          path: |
+            *.log
+            test/*.log
+            */_build/sub/*.log
+            */_build/sub/test/*.log
+
+      - name: Compute the checksum
+        env:
+          TARBALL: ${{ steps.notes.outputs.tarball }}
+        run: |
+          test -f "$TARBALL"
+          sha256sum "$TARBALL" > "$TARBALL.sha256sum"
+          cat "$TARBALL.sha256sum"
+
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          body_path: notes.md
+          fail_on_unmatched_files: true
+          files: |
+            ${{ steps.notes.outputs.tarball }}
+            ${{ steps.notes.outputs.tarball }}.sha256sum
