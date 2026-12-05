@@ -211,9 +211,15 @@ guile_curl_expand_dir ()
   test "x$prefix" = xNONE && prefix=$ac_default_prefix
   test "x$exec_prefix" = xNONE && exec_prefix=$prefix
   guile_curl_dir=$1
+  # Expand until nothing changes; a literal '$' in a directory name
+  # (such as --prefix='/tmp/$') is left as it is.
   while :; do
     case $guile_curl_dir in
-      *'$'*) eval "guile_curl_dir=\"$guile_curl_dir\"" ;;
+      *'$'*)
+        guile_curl_prev=$guile_curl_dir
+        eval "guile_curl_dir=\"$guile_curl_dir\""
+        test "x$guile_curl_dir" = "x$guile_curl_prev" && break
+        ;;
       *) break ;;
     esac
   done
