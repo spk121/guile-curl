@@ -155,13 +155,7 @@ test: check
 #   Variables   #
 #################
 
-CLEANFILES = \
-  doc/guile-gi.dvi \
-  examples/resources/test.gresource \
-  $(guileobject_DATA) $(pkgguileobject_DATA) $(scriptguileobject_DATA) \
-  $(BUILT_SOURCES) \
-  $(check_DATA) \
-  *.log
+CLEANFILES = $(guileobject_DATA)
 
 EXTRA_DIST = \
 	AUTHORS \
