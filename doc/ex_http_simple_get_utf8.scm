@@ -1,5 +1,7 @@
-;; This code requires Guile-2.0+
-(use-modules (curl))
+;; Fetch a web page as UTF-8 text and display it.  Requires guile-curl
+;; with Guile 2.2 or 3.0.
+(use-modules (curl)
+             (rnrs bytevectors))
 
 (setlocale LC_ALL "")
 (define handle (curl-easy-init))

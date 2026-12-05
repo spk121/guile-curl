@@ -1,0 +1,80 @@
+name: Deploy Documentation to GitHub Pages
+
+# Builds the HTML manual (doc/guile-curl.texi) and publishes it with
+# GitHub Pages.  Based on the deploy-docs workflow of
+# spk121/guile-plotutils.
+
+on:
+  # Pushes to master that can change the manual.
+  push:
+    branches: [ master ]
+    paths:
+      - 'doc/**'
+      - 'configure.ac'
+      - 'Makefile.am'
+      - 'm4/**'
+      - '.github/workflows/deploy-docs.yml'
+  # Or run it from the Actions tab.
+  workflow_dispatch:
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+  TZ: America/Los_Angeles
+
+# Permissions needed to deploy to GitHub Pages.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow only one deployment at a time.
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # configure needs Guile and libcurl; ./bootstrap needs the autotools
+      # and gettext (for Guile's guile.m4); makeinfo is in texinfo.
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake libtool pkg-config gettext texinfo \
+            guile-3.0-dev libcurl4-openssl-dev
+
+      - name: Bootstrap and configure
+        run: |
+          ./bootstrap
+          ./configure
+
+      # 'make html' only needs the manual and the generated version.texi,
+      # not the library.  It writes one page per node to
+      # doc/guile-curl.html/, with index.html as the top page.
+      - name: Build HTML documentation
+        run: |
+          make html
+          ls doc/guile-curl.html
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload documentation as artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # The contents of this directory become the root of the site.
+          path: './doc/guile-curl.html/'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

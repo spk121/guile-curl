@@ -1,6 +1,6 @@
 ;; -*- Mode: scheme; -*-
 
-;;; Copyright (C) 2011, 2013, 2014, 2019, 2021 Michael L. Gran
+;;; Copyright (C) 2011, 2013, 2014, 2019, 2021, 2025, 2026 Michael L. Gran
 
 ;;; This program is free software: you can redistribute it and/or modify
 ;;; it under the terms of the GNU General Public License as published by
@@ -692,9 +692,7 @@ cache, the cookies or the shared."
     (rtsp-session-id ,CURLOPT_RTSP_SESSION_ID string)
     (rtsp-stream-uri ,CURLOPT_RTSP_STREAM_URI string)
     (rtsp-transport ,CURLOPT_RTSP_TRANSPORT string)
-    ;; rtsp-header is unimplmented
     (rtsp-client-cseq ,CURLOPT_RTSP_CLIENT_CSEQ integer)
-    ;; rtsp-server-cseq is unimplemented
 
     ;; PROTOCOL OPTIONS
     (transfertext ,CURLOPT_TRANSFERTEXT boolean)

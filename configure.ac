@@ -22,10 +22,10 @@
 AC_PREREQ([2.71])
 AC_INIT([guile_curl],[1.0.1],[spk121@yahoo.com])
 AC_CONFIG_AUX_DIR([build-aux])
-AM_INIT_AUTOMAKE([no-dependencies subdir-objects -Wall foreign])
+AM_INIT_AUTOMAKE([subdir-objects -Wall foreign])
 PKG_PROG_PKG_CONFIG
 AC_PROG_CC
-AC_CONFIG_SRCDIR([config.h.in])
+AC_CONFIG_SRCDIR([src/main.c])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_MACRO_DIR([m4])
 
@@ -41,26 +41,22 @@ AC_CONFIG_MACRO_DIR([m4])
 #    and set REVISION to 0.
 #  - If any interface was added, increment AGE.
 #  - If any interface was removed or changed incompatibly, set AGE to 0.
-# LIBGUILE_CURL_MAJOR is CURRENT - AGE, the major number in the library's
-# file name (libguile-curl.so.MAJOR).
+# CURRENT - AGE is the major number in the library's file name
+# (libguile-curl.so.MAJOR).
 #
 # 1.0.0 is 3:0:0 (was 2:2:0): interfaces were removed (the httppost
 # conversion functions and the CURLOPT_HTTPPOST binding) and added.
 # 1.0.1 is 3:1:0: the library's source changed (empty blob options) but
 # no interface did.  (The restored httppost option is defined in the
 # Scheme module.)
-LIBGUILE_CURL_MAJOR=3
 LIBGUILE_CURL_INTERFACE="3:1:0"
-AC_SUBST(LIBGUILE_CURL_MAJOR)
-AC_SUBST(LIBGUILE_CURL_INTERFACE)
+AC_SUBST([LIBGUILE_CURL_INTERFACE])
 
 ##################
 # Check for Programs
 AC_CANONICAL_HOST
-AC_PROG_INSTALL
 AM_PROG_AR
 LT_INIT([disable-fast-install win32-dll disable-static shared])
-AC_PROG_MKDIR_P
 
 
 ##################
@@ -91,10 +87,33 @@ m4_ifndef([AC_LIB_LINKFLAGS_FROM_LIBS],
 GUILE_FLAGS
 GUILE_SITE_DIR
 
-dnl Installation directories for .scm and .go files.
-guilemoduledir="${datarootdir}/guile/site/$GUILE_EFFECTIVE_VERSION"
-guileobjectdir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/site-ccache"
-guileextensiondir=${libdir}/guile/$GUILE_EFFECTIVE_VERSION/extensions
+AC_ARG_WITH([gnu-filesystem-hierarchy],
+            [AS_HELP_STRING([--with-gnu-filesystem-hierarchy],
+                            [Strictly follow GNU Filesystem Hierarchy when installing, instead of querying Guile to discover the install directories that it expects.])],
+            [AS_CASE(["$withval"],
+                     [yes|no], [],
+                     [AC_MSG_ERROR([bad value $withval for --with-gnu-filesystem-hierarchy])])],
+            [with_gnu_filesystem_hierarchy=no])
+
+dnl Installation directories for the Scheme module (.scm), its compiled
+dnl form (.go) and the extension library.  Makefile.am uses these.
+dnl
+dnl By default they are the directories this Guile reports, so that it
+dnl finds guile-curl without any setup; --prefix does not change them.
+dnl With --with-gnu-filesystem-hierarchy they follow the GNU directory
+dnl variables (${datadir}, ${libdir} and so ${prefix}), which make
+dnl distcheck needs.  A directory that Guile does not report falls back
+dnl to the GNU one.
+gnu_guilemoduledir="${datadir}/guile/site/$GUILE_EFFECTIVE_VERSION"
+gnu_guileobjectdir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/site-ccache"
+gnu_guileextensiondir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/extensions"
+AS_IF([test "x$with_gnu_filesystem_hierarchy" = xyes],
+      [guilemoduledir=$gnu_guilemoduledir
+       guileobjectdir=$gnu_guileobjectdir
+       guileextensiondir=$gnu_guileextensiondir],
+      [guilemoduledir=${GUILE_SITE:-$gnu_guilemoduledir}
+       guileobjectdir=${GUILE_SITE_CCACHE:-$gnu_guileobjectdir}
+       guileextensiondir=${GUILE_EXTENSION:-$gnu_guileextensiondir}])
 AC_SUBST([guilemoduledir])
 AC_SUBST([guileobjectdir])
 AC_SUBST([guileextensiondir])
@@ -117,7 +136,6 @@ tmp_CPPFLAGS="$CPPFLAGS"
 CPPFLAGS="$CPPFLAGS $CURL_CFLAGS $GUILE_CFLAGS"
 AC_CHECK_HEADER([curl/curl.h], ,
                 [AC_MSG_ERROR([<curl.h> was not found])])
-AC_CHECK_FUNCS([pwrite])
 AC_CHECK_HEADERS([libguile.h], ,
                  [AC_MSG_ERROR([<libguile.h> was not found])])
 CPPFLAGS="$tmp_CPPFLAGS"
@@ -125,12 +143,12 @@ CPPFLAGS="$tmp_CPPFLAGS"
 ##################
 # Check for types, structures, compiler characteristics
 
+dnl Hardening flags for --enable-hardening.  Each one is used only if the
+dnl compiler accepts it.  They do not include optimization or debugging
+dnl flags, which are left to CFLAGS.
 m4_define([compiler_flags_common],[ dnl
  -D_FORTIFY_SOURCE=2 dnl
- -DSCM_DEBUG_TYPING_STRICTNESS=2 dnl
- -O2 dnl
  -pipe dnl
- -g dnl
  -grecord-gcc-switches dnl
  -Wall dnl
  -Werror=format-security dnl
@@ -144,10 +162,6 @@ m4_define([compiler_flags_common],[ dnl
  -fstack-clash-protection dnl
  -fcf-protection dnl
  -fplugin=annobin dnl
- -Wl,--dynamic-list-data dnl
- -Wl,-z,defs dnl
- -Wl,-z,now dnl
- -Wl,-z,relro dnl
  -Wsuggest-attribute=format dnl
  -Wsuggest-attribute=malloc dnl
  -Wsuggest-attribute=noreturn dnl
@@ -159,10 +173,24 @@ AC_ARG_ENABLE([hardening],
               [AS_HELP_STRING([--enable-hardening],
                               [compile with common hardening flags])])
 AS_IF([test "x$enable_hardening" = xyes],
-      [CC_CHECK_CFLAGS_APPEND([compiler_flags_common])])
+      [CC_CHECK_CFLAGS_APPEND([compiler_flags_common])
+       # Linker flags go in LDFLAGS, so that they are used only when
+       # linking.
+       for flag in -Wl,--dynamic-list-data -Wl,-z,defs -Wl,-z,now -Wl,-z,relro; do
+         AC_MSG_CHECKING([if $CC supports $flag when linking])
+         hardening_save_LDFLAGS=$LDFLAGS
+         LDFLAGS="$LDFLAGS $flag"
+         AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])],
+                        [AC_MSG_RESULT([yes])],
+                        [AC_MSG_RESULT([no])
+                         LDFLAGS=$hardening_save_LDFLAGS])
+       done])
 
 ##################
 # Check for library functions
+
+dnl pwrite is needed for curl-easy-perform-to-fd with an offset.
+AC_CHECK_FUNCS([pwrite])
 
 ##################
 # Check for system services
@@ -172,19 +200,52 @@ AS_IF([test "x$enable_hardening" = xyes],
 AC_CONFIG_FILES([Makefile])
 AC_OUTPUT
 
-if test "$guilemoduledir" != "$GUILE_SITE"; then
-   # Guile has a different prefix than this module
-   AC_MSG_WARN([]
-   [The Guile modules will be installed in '${guilemoduledir}'.]
-   [This Guile expects them in ${GUILE_SITE}.]
-   [If these differ, you may have to adjust the `GUILE_LOAD_PATH' environment]
-   [variable.])
-fi
+dnl Warn if the module, its compiled form or the extension will not be
+dnl installed where this Guile looks for them.  The installation
+dnl directories refer to ${prefix} and so on, so expand them first, as
+dnl make install will.
+guile_curl_expand_dir ()
+{
+  guile_curl_save_prefix=$prefix
+  guile_curl_save_exec_prefix=$exec_prefix
+  test "x$prefix" = xNONE && prefix=$ac_default_prefix
+  test "x$exec_prefix" = xNONE && exec_prefix=$prefix
+  guile_curl_dir=$1
+  # Expand until nothing changes; a literal '$' in a directory name
+  # (such as --prefix='/tmp/$') is left as it is.
+  while :; do
+    case $guile_curl_dir in
+      *'$'*)
+        guile_curl_prev=$guile_curl_dir
+        eval "guile_curl_dir=\"$guile_curl_dir\""
+        test "x$guile_curl_dir" = "x$guile_curl_prev" && break
+        ;;
+      *) break ;;
+    esac
+  done
+  prefix=$guile_curl_save_prefix
+  exec_prefix=$guile_curl_save_exec_prefix
+  echo "$guile_curl_dir"
+}
 
-if test "x$GUILE_EXTENSION" != "x"; then
-if test "$guileextensiondir" != "$GUILE_EXTENSION"; then
-   AC_MSG_WARN([]
-   [The Guile extensions will be installed in ${guileextensiondir}.]
-   [This Guile expects them in ${GUILE_EXTENSION}.])
-fi
-fi
+# guile_curl_check_dir WHAT DIR GUILE-DIR ENV-VARIABLE
+guile_curl_check_dir ()
+{
+  if test "x$3" != "x"; then
+    guile_curl_expanded=`guile_curl_expand_dir "$2"`
+    if test "x$guile_curl_expanded" != "x$3"; then
+      AC_MSG_WARN([The $1 will be installed in $guile_curl_expanded, but this Guile looks for them in $3.  You may need to add that directory to $4.])
+    fi
+  fi
+}
+
+guile_curl_moduledir_expanded=`guile_curl_expand_dir "$guilemoduledir"`
+guile_curl_objectdir_expanded=`guile_curl_expand_dir "$guileobjectdir"`
+guile_curl_extensiondir_expanded=`guile_curl_expand_dir "$guileextensiondir"`
+AC_MSG_NOTICE([The Guile module will be installed in $guile_curl_moduledir_expanded])
+AC_MSG_NOTICE([The compiled Guile module will be installed in $guile_curl_objectdir_expanded])
+AC_MSG_NOTICE([The Guile extension will be installed in $guile_curl_extensiondir_expanded])
+
+guile_curl_check_dir "Guile modules" "$guilemoduledir" "$GUILE_SITE" GUILE_LOAD_PATH
+guile_curl_check_dir "compiled Guile modules" "$guileobjectdir" "$GUILE_SITE_CCACHE" GUILE_LOAD_COMPILED_PATH
+guile_curl_check_dir "Guile extensions" "$guileextensiondir" "$GUILE_EXTENSION" GUILE_EXTENSIONS_PATH

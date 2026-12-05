@@ -359,6 +359,32 @@ the boundaries."
     (test-assert "os-errno can be retrieved"
       (integer? (curl-easy-getinfo h 'os-errno)))))
 
+;;; A rejected setopt changed curl-error-code but left curl-error-string
+;;; holding the message of an earlier failed transfer.
+
+(test-group "curl-error-string matches curl-error-code after setopt"
+  (let ((h (make-handle)))
+    (curl-easy-setopt h 'url (closed-port-url))
+    (test-equal "the transfer fails" #f (curl-easy-perform h))
+    (let ((message (catch 'misc-error
+                     (lambda () (curl-easy-setopt h 'maxredirs -5) #f)
+                     (lambda (key subr fmt args . rest)
+                       (apply format #f fmt args)))))
+      (test-equal "curl-error-code is the setopt error"
+        CURLE_BAD_FUNCTION_ARGUMENT
+        (curl-error-code))
+      (test-equal "curl-error-string is libcurl's message for it"
+        message
+        (curl-error-string)))))
+
+;;; The old names of error codes were exported but never defined.
+
+(test-group "old error code names"
+  (test-equal "CURLE_OPERATION_TIMEOUTED"
+    CURLE_OPERATION_TIMEDOUT CURLE_OPERATION_TIMEOUTED)
+  (test-equal "CURLE_SSL_CACERT"
+    CURLE_PEER_FAILED_VERIFICATION CURLE_SSL_CACERT))
+
 ;;; copypostfields with a bytevector fell through to "unimplemented
 ;;; option type", and strings were cut off at the first NUL.
 

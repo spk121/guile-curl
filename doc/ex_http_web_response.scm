@@ -1,8 +1,10 @@
-;; This code requires Guile-2.0+
+;; Fetch a web page with its HTTP headers and parse the response with
+;; Guile's (web response) module.  Requires guile-curl with Guile 2.2
+;; or 3.0.
 (use-modules (curl)
              (web response)
-             (ice-9 pretty-print)
-             (rnrs bytevectors))
+             (rnrs bytevectors)
+             (rnrs io ports))
 
 (setlocale LC_ALL "")
 
@@ -10,16 +12,18 @@
 (let ((handle (curl-easy-init)))
 
   ;; Set the URL from which to get the data
-  (curl-easy-setopt handle 'url "https://twitter.com/")
+  (curl-easy-setopt handle 'url "https://www.gnu.org/")
 
   ;; Request that the HTTP headers be included in the response
   (curl-easy-setopt handle 'header #t)
 
-  ;; Get the result as a Latin-1 string
-  (let* ((response-string (curl-easy-perform handle))
+  ;; Get the result as a bytevector, so that the body's bytes are kept
+  ;; exactly as received
+  (let* ((response-bytes (curl-easy-perform handle #t))
 
-         ;; Create a string port from the response
-         (response-port (open-input-string response-string))
+         ;; Create a binary port from the response.  (A string port would
+         ;; re-encode any non-ASCII bytes of the body.)
+         (response-port (open-bytevector-input-port response-bytes))
 
          ;; Have the (web response) module to parse the response
          (response (read-response response-port))

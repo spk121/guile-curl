@@ -1,4 +1,4 @@
-For Release 1.0.1 - Nov 25, 2026
+For Release 1.0.1 - Dec 5, 2026
 
     - The httppost option, removed in 1.0.0, is back, for programs
       written for earlier versions.  It is now another name for the
@@ -11,6 +11,19 @@ For Release 1.0.1 - Nov 25, 2026
     - An empty bytevector or string now clears a blob option, such as
       sslcert-blob.  Newer versions of libcurl reject an empty blob, so
       setting one raised an error and a blob option could not be unset.
+    - By default, the Guile module, its compiled form and the extension
+      are now installed in the directories that Guile reports, so that
+      Guile finds them without any setup, whatever --prefix is.  The new
+      configure option --with-gnu-filesystem-hierarchy installs them in
+      the GNU directories under --prefix instead, as before; make
+      distcheck uses it.
+    - curl-error-string now always describes curl-error-code.  After a
+      rejected curl-easy-setopt or another failure outside a transfer,
+      it kept the message of an earlier failed transfer.
+    - The old names of error codes, such as CURLE_OPERATION_TIMEOUTED
+      and CURLE_SSL_CACERT, were exported but never defined, so using
+      one raised an unbound-variable error.  They are now defined, or
+      #f if libcurl lacks them.
     - ./bootstrap no longer fails with autotools that run autopoint, as
       in Debian unstable.
     - guile-curl is now built and tested on Debian GNU/Hurd (hurd-amd64)

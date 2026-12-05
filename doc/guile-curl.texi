@@ -229,7 +229,8 @@ Use @code{(curl-easy-perform handle)} to get US-ASCII or ISO-8859-1
 @item
 Use @code{(curl-easy-perform handle #t)} to get a bytevector
 @item
-Use @code{(utf8->string (curl-easy-perform handle #t))} to get a UTF-8 string
+Use @code{(utf8->string (curl-easy-perform handle #t))} to get a UTF-8
+string; @code{utf8->string} is in the @code{(rnrs bytevectors)} module
 @end itemize
 
 @subsubheading When a transfer fails
@@ -292,7 +293,10 @@ do this, the @code{curl-easy-setopt} option @code{'header} must be
 @code{#t}.  When this option is set, the HTTP headers are pre-pended
 to the body.
 
-Second, we need to create a string port from the response.
+Second, we fetch the response as a bytevector and create a binary
+port from it, which @code{read-response} and
+@code{read-response-body} then read.  A string port would not do: it
+would re-encode any non-ASCII bytes of the body.
 
 @example
 @verbatiminclude ex_http_web_response.scm
@@ -326,7 +330,7 @@ UTF-8 string, you should request the data as a bytevector and then
 convert the result to a string, like so...
 
 @lisp
-(utf8->string (curl-easy-perform handle #t)))
+(utf8->string (curl-easy-perform handle #t))
 @end lisp
 
 But if you don't know the encoding, things are gonna get way more
@@ -342,7 +346,11 @@ Content-Type: text/html; charset=utf-8
 
 In the above case, the encoding of the document is listed as UTF-8
 text.  The previous example demonstrates how to unpack a HTTP header
-to find its encoding.
+to find its encoding.  More simply, after the transfer,
+@code{(curl-easy-getinfo handle 'content-type)} returns the
+@code{Content-Type} header, and @code{(curl-easy-header handle
+"Content-Type")} returns it too (with libcurl 7.83.0 or later), without
+the @code{header} option.
 
 But, not all HTTP-served documents have a @code{charset} line in the
 @code{Content-Type} header.  If it isn't there, the next most
@@ -394,7 +402,7 @@ can be turned off with @code{(curl-easy-setopt handle 'nosignal #f)}.
 
 @deffn Procedure curl-easy-handle? x
 Returns @code{#t} if @var{x} is a curl handle such as would be
-created by @code{curl-easy-handle}.  @code{#f} otherwise.
+created by @code{curl-easy-init}.  @code{#f} otherwise.
 @end deffn
 
 @deffn Procedure curl-easy-cleanup handle
@@ -459,6 +467,10 @@ returns a list of two elements.  The first is a string that contains
 any headers, such as HTTP headers, associated with this operation.
 The second is the body of the request, either as a string or as a
 bytevector, as described above.
+
+If reading the data to upload from a @code{readdata} port raises an
+error, the transfer is stopped and @code{curl-easy-perform} raises that
+error.
 @end deffn
 
 @deffn Procedure curl-easy-perform-to-fd handle fd #:optional offset
@@ -534,15 +546,30 @@ sending HTTP/2 PING frames on idle connections that need them.  Returns
 @end deffn
 
 @deffn Procedure curl-error-string
-If a call to @code{curl-easy-perform} fails, calling this function
-will return information about the last error as a string.
+@deffnx Procedure curl-error-code
+When libcurl reports a failure to a procedure of this library, such as
+@code{curl-easy-perform} returning @code{#f} or @code{curl-easy-setopt}
+raising an error because libcurl rejected a value, these return
+information about it: @code{curl-error-string} as a message, and
+@code{curl-error-code} as one of the integer error codes from libcurl's
+@file{<curl/curl.h>} (@pxref{Error Codes}).  Errors found before libcurl
+is called, such as an unknown option or an argument of the wrong type,
+raise an error without changing them.  They are recorded per thread, so
+another thread's failure does not change them either.
 @end deffn
 
-@deffn Procedure curl-error-code
-If a call to @code{curl-easy-perform} fails, calling this function
-will return information about the last error as an integer.  These
-integers come from the libcurl library and are defined in its header
-file <curl/curl.h>.
+@deffn Procedure bv->url-encoded-bv bv
+Return a new bytevector in which every byte of the bytevector @var{bv}
+other than an ASCII letter, a digit or one of @code{$ ' ( ) * + , - . /
+_} is replaced by @code{%} and two upper-case hexadecimal digits.  Note
+that @code{+}, @code{/}, @code{,} and @code{$} are not escaped; to
+encode a value for a URL query string, Guile's @code{uri-encode} from
+@code{(web uri)} may be more suitable.
+@end deffn
+
+@deffn Procedure %curl-dump-handle handle
+A debugging aid: print the internal state of @var{handle}, such as the
+lists and form data stored with it, to the standard error stream.
 @end deffn
 
 @deffn Procedure curl-easy-setopt handle option info
@@ -561,8 +588,11 @@ called.  Make sure to call @code{curl-easy-reset} when you want the
 options for this handle to be reset.
 @end quotation
 
-This may throw an error if @var{handle} is already closed or if
-@var{option} is not the correct type.
+The return value is unspecified.  An error is raised if @var{handle}
+is already closed, if @var{option} is unknown or not supported by the
+installed version of libcurl, if @var{info} is not of the option's
+type, or if libcurl rejects the value; in the last case
+@code{curl-error-code} and @code{curl-error-string} say why.
 @end deffn
 
 @deffn Procedure curl-easy-getinfo handle option
@@ -655,8 +685,8 @@ that the @code{CURLINFO_XFER_ID} evaluates to an integer.
 @item scheme @tab CURLINFO_SCHEME @tab string
 @item size-download-t @tab CURLINFO_SIZE_DOWNLOAD_T @tab integer
 @item size-upload-t @tab CURLINFO_SIZE_UPLOAD_T @tab integer
-@item speed-download-t @tab CURLINFO_SPEED_DOWNLOAD_T @tab integer microseconds
-@item speed-upload-t @tab CURLINFO_SPEED_UPLOAD_T @tab integer microseconds
+@item speed-download-t @tab CURLINFO_SPEED_DOWNLOAD_T @tab integer bytes per second
+@item speed-upload-t @tab CURLINFO_SPEED_UPLOAD_T @tab integer bytes per second
 @item ssl-engines @tab CURLINFO_SSL_ENGINES @tab list of strings
 @item ssl-verifyresult @tab CURLINFO_SSL_VERIFYRESULT @tab integer
 @item starttransfer-time @tab CURLINFO_STARTTRANSFER_TIME @tab real seconds
@@ -734,11 +764,11 @@ integer@footnote{@xref{Integer Constants for proxytype}.}
 @item noproxy @tab CURLOPT_NOPROXY @tab string
 @item httpproxytunnel @tab CURLOPT_HTTPPROXYTUNNEL @tab boolean
 @item connect-to @tab CURLOPT_CONNECT_TO @tab slist
-@item socks5-auth @tab CURLOPT_SOCKS5_AUTH @tab integer
+@item socks5-auth @tab CURLOPT_SOCKS5_AUTH @tab integer@footnote{@xref{Integer Constants for socks5-auth}.}
 @item socks5-gssapi-service @tab CURLOPT_SOCKS5_GSSAPI_SERVICE @tab string
 @item socks5-gssapi-nec @tab CURLOPT_SOCKS5_GSSAPI_NEC @tab boolean
 @item proxy-service-name @tab CURLOPT_PROXY_SERVICE_NAME @tab string
-@item haproxyprotocol @tab CURLOPT_HAPROXYPROTOCOL @tab boolean
+@item haproxyprotocol @tab CURLOPT_HAPROXYPROTOCOL @tab integer (1 or 0)
 @item service-name @tab CURLOPT_SERVICE_NAME @tab string
 @item interface @tab CURLOPT_INTERFACE @tab string
 @item localport @tab CURLOPT_LOCALPORT @tab integer
@@ -793,9 +823,9 @@ integer@footnote{@xref{Integer Constants for postredir}.}
 @item put @tab CURLOPT_PUT @tab boolean
 @item post @tab CURLOPT_POST @tab boolean
 @item postfields@footnote{@xref{Postfields}.} @tab CURLOPT_POSTFIELDS @tab bytevector
-@c @item postfieldsize @tab CURLOPT_POSTFIELDSIZE @tab integer
-@c @item postfieldsize-large @tab CURLOPT_POSTFIELDSIZE_LARGE @tab biginteger
-@c @item copypostfields @tab CURLOPT_COPYPOSTFIELDS @tab bytevector
+@item postfieldsize @tab CURLOPT_POSTFIELDSIZE @tab integer
+@item postfieldsize-large @tab CURLOPT_POSTFIELDSIZE_LARGE @tab biginteger
+@item copypostfields@footnote{@xref{Postfields}.} @tab CURLOPT_COPYPOSTFIELDS @tab bytevector
 @item mimepost @tab CURLOPT_MIMEPOST @tab mimepost
 @item httppost @tab CURLOPT_MIMEPOST @tab mimepost@footnote{Another name for @code{mimepost}, kept for programs written for versions before 1.0.0.}
 @item referer @tab CURLOPT_REFERER @tab string
@@ -836,7 +866,7 @@ integer@footnote{@xref{Integer Constants for http-version}.}
 @item quote @tab CURLOPT_QUOTE @tab slist
 @item postquote @tab CURLOPT_POSTQUOTE @tab slist
 @item prequote @tab CURLOPT_PREQUOTE @tab slist
-@c @item dirlistonly, @tab CURLOPT_DIRLISTONLY @tab boolean
+@item dirlistonly @tab CURLOPT_DIRLISTONLY @tab boolean
 @item append @tab CURLOPT_APPEND @tab boolean
 @item ftp-use-eprt @tab CURLOPT_FTP_USE_EPRT @tab boolean
 @item ftp-use-epsv @tab CURLOPT_FTP_USE_EPSV @tab boolean
@@ -856,9 +886,8 @@ integer@footnote{@xref{Integer Constants for ftpsslauth}.}
 @item rtsp-session-id @tab CURLOPT_RTSP_SESSION_ID @tab string
 @item rtsp-stream-uri @tab CURLOPT_RTSP_STREAM_URI @tab string
 @item rtsp-transport @tab CURLOPT_RTSP_TRANSPORT @tab string
-@c rtsp-header is unimplemented
 @item rtsp-client-cseq @tab CURLOPT_RTSP_CLIENT_CSEQ @tab integer
-@c rtsp-server-cseq is unimplemented
+@item rtsp-server-cseq @tab CURLOPT_RTSP_SERVER_CSEQ @tab integer
 
 @item PROTOCOL OPTIONS
 @item transfertext @tab CURLOPT_TRANSFERTEXT @tab boolean
@@ -918,14 +947,14 @@ integer@footnote{@xref{Integer Constants for ftpsslauth}.}
 @item keypasswd @tab CURLOPT_KEYPASSWD @tab string
 @item proxy-keypasswd @tab CURLOPT_PROXY_KEYPASSWD @tab string
 @item ssl-enable-alpn @tab CURLOPT_SSL_ENABLE_ALPN @tab boolean
-@item ssl-enable-npn @tab CURLOPT_SSL_ENABLE_ALPN @tab boolean
+@item ssl-enable-npn @tab CURLOPT_SSL_ENABLE_NPN @tab boolean@footnote{It has no effect since libcurl 7.86.0.}
 @item sslengine @tab CURLOPT_SSLENGINE @tab string
 @item sslengine-default @tab CURLOPT_SSLENGINE_DEFAULT @tab boolean
 @item ssl-falsestart @tab CURLOPT_SSL_FALSESTART @tab boolean
 @item sslversion @tab CURLOPT_SSLVERSION @tab integer@footnote{@xref{Integer Constants for sslversion}.}
 @item proxy-sslversion @tab CURLOPT_PROXY_SSLVERSION @tab integer@footnote{@xref{Integer Constants for sslversion}.}
 @item ssl-verifyhost @tab CURLOPT_SSL_VERIFYHOST @tab boolean
-@item proxy-ssl-verifyhost @tab CURLOPT_SSL_VERIFYHOST @tab boolean
+@item proxy-ssl-verifyhost @tab CURLOPT_PROXY_SSL_VERIFYHOST @tab boolean
 @item ssl-verifypeer @tab CURLOPT_SSL_VERIFYPEER @tab boolean
 @item proxy-ssl-verifypeer @tab CURLOPT_PROXY_SSL_VERIFYPEER @tab boolean
 @item cainfo @tab CURLOPT_CAINFO @tab string
@@ -949,7 +978,7 @@ integer@footnote{@xref{Integer Constants for ftpsslauth}.}
 CURLOPT_SSH_HOST_PUBLIC_KEY_MD5 @tab string
 @item ssh-public-keyfile @tab CURLOPT_SSH_PUBLIC_KEYFILE @tab string
 @item ssh-private-keyfile @tab CURLOPT_SSH_PRIVATE_KEYFILE @tab string
-@item ssh-known-hosts @tab CURLOPT_SSH_KNOWN_HOSTS @tab string
+@item ssh-known-hosts @tab CURLOPT_SSH_KNOWNHOSTS @tab string
 @c ssh-keyfunction is unimplemented
 @c ssh-keydata is unimplemented
 @c private is unimplemented
@@ -969,19 +998,19 @@ CURLOPT_SSH_HOST_PUBLIC_KEY_MD5 @tab string
 @item doh-ssl-verifyhost @tab CURLOPT_DOH_SSL_VERIFYHOST @tab integer
 @item quick-exit @tab CURLOPT_QUICK_EXIT @tab boolean (libcurl 7.87.0)
 @item mail-rcpt-allowfails @tab CURLOPT_MAIL_RCPT_ALLOWFAILS @tab boolean (libcurl 8.2.0)
-@item ssl-options @tab CURLOPT_SSL_OPTIONS @tab integer
-@item proxy-ssl-options @tab CURLOPT_PROXY_SSL_OPTIONS @tab integer
-@item altsvc-ctrl @tab CURLOPT_ALTSVC_CTRL @tab integer
-@item hsts-ctrl @tab CURLOPT_HSTS_CTRL @tab integer
+@item ssl-options @tab CURLOPT_SSL_OPTIONS @tab integer@footnote{@xref{Integer Constants for ssl-options}.}
+@item proxy-ssl-options @tab CURLOPT_PROXY_SSL_OPTIONS @tab integer@footnote{@xref{Integer Constants for ssl-options}.}
+@item altsvc-ctrl @tab CURLOPT_ALTSVC_CTRL @tab integer@footnote{@xref{Integer Constants for altsvc-ctrl}.}
+@item hsts-ctrl @tab CURLOPT_HSTS_CTRL @tab integer@footnote{@xref{Integer Constants for hsts-ctrl}.}
 @item maxage-conn @tab CURLOPT_MAXAGE_CONN @tab integer
 @item maxlifetime-conn @tab CURLOPT_MAXLIFETIME_CONN @tab integer (libcurl 7.80.0)
-@item mime-options @tab CURLOPT_MIME_OPTIONS @tab integer (libcurl 7.81.0)
+@item mime-options @tab CURLOPT_MIME_OPTIONS @tab integer (libcurl 7.81.0)@footnote{@xref{Integer Constants for mime-options}.}
 @item ca-cache-timeout @tab CURLOPT_CA_CACHE_TIMEOUT @tab integer (libcurl 7.87.0)
-@item ws-options @tab CURLOPT_WS_OPTIONS @tab integer (libcurl 7.86.0)
+@item ws-options @tab CURLOPT_WS_OPTIONS @tab integer (libcurl 7.86.0)@footnote{@xref{Integer Constants for ws-options}.}
 @item server-response-timeout @tab CURLOPT_SERVER_RESPONSE_TIMEOUT @tab integer
 @item server-response-timeout-ms @tab CURLOPT_SERVER_RESPONSE_TIMEOUT_MS @tab integer (libcurl 8.6.0)
 @item tcp-keepcnt @tab CURLOPT_TCP_KEEPCNT @tab integer (libcurl 8.9.0)
-@item upload-flags @tab CURLOPT_UPLOAD_FLAGS @tab integer (libcurl 8.13.0)
+@item upload-flags @tab CURLOPT_UPLOAD_FLAGS @tab integer (libcurl 8.13.0)@footnote{@xref{Integer Constants for upload-flags}.}
 @item altsvc @tab CURLOPT_ALTSVC @tab string
 @item aws-sigv4 @tab CURLOPT_AWS_SIGV4 @tab string
 @item ech @tab CURLOPT_ECH @tab string (libcurl 8.8.0)
@@ -1045,6 +1074,12 @@ A bytevector, or a string that only contains the Unicode code points
 U+0000 through U+00FF, holding data such as a certificate or a key in
 memory.  libcurl copies it, so it may be changed after the option is
 set.  An empty bytevector or string clears the option.
+
+@item input port
+An input port from which the data to upload is read, for example after
+setting the @code{upload} option.  The port is read while the transfer
+runs; guile-curl keeps it from being garbage collected while the handle
+uses it.
 
 @item slist
 A list containing zero or more strings. The scheme string is converted
@@ -1118,6 +1153,13 @@ that will now send their form as a @code{multipart/form-data} POST.
 * Integer Constants for use-ssl::
 * Integer Constants for gssapi-delegation::
 * Integer Constants for ssh-auth-types::
+* Integer Constants for ssl-options::
+* Integer Constants for socks5-auth::
+* Integer Constants for altsvc-ctrl::
+* Integer Constants for hsts-ctrl::
+* Integer Constants for mime-options::
+* Integer Constants for ws-options::
+* Integer Constants for upload-flags::
 @end menu
 
 @node Postfields, Integer Constants for protocols, Option Data Types, Option Data Types
@@ -1133,6 +1175,11 @@ used the @code{postfields} option.
 Also, in this API, the postfields data is always copied from the
 source.  There is no need to hold on to the bytevector passed to the
 @code{postfields} option.
+
+The @code{copypostfields} option works the same way: its size is also
+set automatically, so the data may contain any bytes, including NUL.
+The @code{postfieldsize} and @code{postfieldsize-large} options are
+rarely needed with either.
 
 @node Integer Constants for protocols, Integer Constants for proxytype, Postfields, Option Data Types
 @subsubsection Integer Constants for protocols
@@ -1346,7 +1393,7 @@ CURLGSSAPI_DELEGATION_FLAG,
 CURLGSSAPI_DELEGATION_POLICY_FLAG
 @end flushleft
 
-@node Integer Constants for ssh-auth-types,  , Integer Constants for gssapi-delegation, Option Data Types
+@node Integer Constants for ssh-auth-types, Integer Constants for ssl-options, Integer Constants for gssapi-delegation, Option Data Types
 @subsubsection Integer Constants for ssh-auth-types
 The following list integer constants can be used with the
 @code{ssh-auth-types} option.
@@ -1356,7 +1403,80 @@ CURLSSH_AUTH_PUBLICKEY,
 CURLSSH_AUTH_PASSWORD,
 CURLSSH_AUTH_HOST,
 CURLSSH_AUTH_KEYBOARD,
-CURHSSH_AUTH_ANY
+CURLSSH_AUTH_ANY
+@end flushleft
+
+@node Integer Constants for ssl-options, Integer Constants for socks5-auth, Integer Constants for ssh-auth-types, Option Data Types
+@subsubsection Integer Constants for ssl-options
+The following integer constants can be combined with @code{logior} for the @code{ssl-options} and @code{proxy-ssl-options} options.  A constant that the installed libcurl does not have is @code{#f}.
+
+@flushleft
+CURLSSLOPT_ALLOW_BEAST,
+CURLSSLOPT_NO_REVOKE,
+CURLSSLOPT_NO_PARTIALCHAIN,
+CURLSSLOPT_REVOKE_BEST_EFFORT,
+CURLSSLOPT_NATIVE_CA,
+CURLSSLOPT_AUTO_CLIENT_CERT,
+CURLSSLOPT_EARLYDATA
+@end flushleft
+
+@node Integer Constants for socks5-auth, Integer Constants for altsvc-ctrl, Integer Constants for ssl-options, Option Data Types
+@subsubsection Integer Constants for socks5-auth
+The following integer constants can be combined with @code{logior} for the @code{socks5-auth} option.  A constant that the installed libcurl does not have is @code{#f}.
+
+@flushleft
+CURLAUTH_BASIC,
+CURLAUTH_GSSAPI,
+CURLAUTH_NONE
+@end flushleft
+
+@node Integer Constants for altsvc-ctrl, Integer Constants for hsts-ctrl, Integer Constants for socks5-auth, Option Data Types
+@subsubsection Integer Constants for altsvc-ctrl
+The following integer constants can be combined with @code{logior} for the @code{altsvc-ctrl} option.  A constant that the installed libcurl does not have is @code{#f}.
+
+@flushleft
+CURLALTSVC_READONLYFILE,
+CURLALTSVC_H1,
+CURLALTSVC_H2,
+CURLALTSVC_H3
+@end flushleft
+
+@node Integer Constants for hsts-ctrl, Integer Constants for mime-options, Integer Constants for altsvc-ctrl, Option Data Types
+@subsubsection Integer Constants for hsts-ctrl
+The following integer constants can be combined with @code{logior} for the @code{hsts-ctrl} option.  A constant that the installed libcurl does not have is @code{#f}.
+
+@flushleft
+CURLHSTS_ENABLE,
+CURLHSTS_READONLYFILE
+@end flushleft
+
+@node Integer Constants for mime-options, Integer Constants for ws-options, Integer Constants for hsts-ctrl, Option Data Types
+@subsubsection Integer Constants for mime-options
+The following integer constant can be used for the @code{mime-options} option.  A constant that the installed libcurl does not have is @code{#f}.
+
+@flushleft
+CURLMIMEOPT_FORMESCAPE
+@end flushleft
+
+@node Integer Constants for ws-options, Integer Constants for upload-flags, Integer Constants for mime-options, Option Data Types
+@subsubsection Integer Constants for ws-options
+The following integer constants can be combined with @code{logior} for the @code{ws-options} option.  A constant that the installed libcurl does not have is @code{#f}.
+
+@flushleft
+CURLWS_RAW_MODE,
+CURLWS_NOAUTOPONG
+@end flushleft
+
+@node Integer Constants for upload-flags, , Integer Constants for ws-options, Option Data Types
+@subsubsection Integer Constants for upload-flags
+The following integer constants can be combined with @code{logior} for the @code{upload-flags} option.  A constant that the installed libcurl does not have is @code{#f}.
+
+@flushleft
+CURLULFLAG_ANSWERED,
+CURLULFLAG_DELETED,
+CURLULFLAG_DRAFT,
+CURLULFLAG_FLAGGED,
+CURLULFLAG_SEEN
 @end flushleft
 
 @node Error Codes,  , Options for setopt, Reference
@@ -1457,6 +1577,42 @@ There is a set of named integer-value constants for the error codes.
 @item     CURLE_HTTP2_STREAM
 @item     CURLE_RECURSIVE_API_CALL
 @end table
+
+The following older names are also defined, for compatibility.  Each
+equals one of the codes above (for example,
+@code{CURLE_OPERATION_TIMEOUTED} is @code{CURLE_OPERATION_TIMEDOUT}):
+
+@flushleft
+CURLE_BAD_CALLING_ORDER, CURLE_BAD_PASSWORD_ENTERED,
+CURLE_FTP_ACCESS_DENIED, CURLE_FTP_CANT_RECONNECT,
+CURLE_FTP_COULDNT_GET_SIZE, CURLE_FTP_COULDNT_SET_ASCII,
+CURLE_FTP_COULDNT_SET_BINARY, CURLE_FTP_SSL_FAILED,
+CURLE_FTP_USER_PASSWORD_INCORRECT, CURLE_FTP_WEIRD_USER_REPLY,
+CURLE_FTP_WRITE_ERROR, CURLE_HTTP_RANGE_ERROR,
+CURLE_LIBRARY_NOT_FOUND, CURLE_MALFORMAT_USER, CURLE_OBSOLETE,
+CURLE_OPERATION_TIMEOUTED, CURLE_SHARE_IN_USE, CURLE_SSL_CACERT,
+CURLE_SSL_PEER_CERTIFICATE, CURLE_TFTP_DISKFULL, CURLE_TFTP_EXISTS,
+CURLE_UNKNOWN_TELNET_OPTION, CURLE_URL_MALFORMAT_USER
+@end flushleft
+
+The @code{proxy-error} value of @code{curl-easy-getinfo} is one of the
+following proxy error codes:
+
+@flushleft
+CURLPX_OK, CURLPX_BAD_ADDRESS_TYPE, CURLPX_BAD_VERSION, CURLPX_CLOSED,
+CURLPX_GSSAPI, CURLPX_GSSAPI_PERMSG, CURLPX_GSSAPI_PROTECTION,
+CURLPX_IDENTD, CURLPX_IDENTD_DIFFER, CURLPX_LONG_HOSTNAME,
+CURLPX_LONG_PASSWD, CURLPX_LONG_USER, CURLPX_NO_AUTH,
+CURLPX_RECV_ADDRESS, CURLPX_RECV_AUTH, CURLPX_RECV_CONNECT,
+CURLPX_RECV_REQACK, CURLPX_REPLY_ADDRESS_TYPE_NOT_SUPPORTED,
+CURLPX_REPLY_COMMAND_NOT_SUPPORTED, CURLPX_REPLY_CONNECTION_REFUSED,
+CURLPX_REPLY_GENERAL_SERVER_FAILURE, CURLPX_REPLY_HOST_UNREACHABLE,
+CURLPX_REPLY_NETWORK_UNREACHABLE, CURLPX_REPLY_NOT_ALLOWED,
+CURLPX_REPLY_TTL_EXPIRED, CURLPX_REPLY_UNASSIGNED,
+CURLPX_REQUEST_FAILED, CURLPX_RESOLVE_HOST, CURLPX_SEND_AUTH,
+CURLPX_SEND_CONNECT, CURLPX_SEND_REQUEST, CURLPX_UNKNOWN_FAIL,
+CURLPX_UNKNOWN_MODE, CURLPX_USER_REJECTED
+@end flushleft
 
 @node Index,  , Reference, Top
 @unnumbered Index

@@ -1,6 +1,6 @@
 /* Type helper functions for guile-curl
 
-   Copyright (c) 2011, 2013, 2014, 2016, 2021 Michael L. Gran
+   Copyright (c) 2011, 2013, 2014, 2016, 2021, 2025, 2026 Michael L. Gran
 
    This program is free software: you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by

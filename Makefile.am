@@ -21,9 +21,8 @@ ACLOCAL_AMFLAGS = -I m4 --install
 #  Directories  #
 #################
 
+# guilemoduledir, guileobjectdir and guileextensiondir come from configure.
 exampledir = $(datadir)/doc/guile-curl
-guilesitedir = $(datadir)/guile/site/$(GUILE_EFFECTIVE_VERSION)
-guileextensiondir = $(libdir)/guile/$(GUILE_EFFECTIVE_VERSION)/extensions
 
 #################
 #   Top Level   #
@@ -41,6 +40,10 @@ dist_example_DATA = doc/ex_http_simple_get.scm \
 
 # In make distcheck, avoid building a doc format that requires TeX.
 AM_DISTCHECK_DVI_TARGET = html
+
+# make distcheck installs under its own prefix, so install in the GNU
+# directories under that prefix rather than in the ones Guile reports.
+AM_DISTCHECK_CONFIGURE_FLAGS = --with-gnu-filesystem-hierarchy
 
 ###################
 #  libguile-curl  #
@@ -68,7 +71,7 @@ AM_CFLAGS = \
 	$(CURL_CFLAGS) \
 	$(GUILE_CFLAGS)
 
-ETAGS_ARGS = src/curl.scm
+ETAGS_ARGS = module/curl.scm
 
 src_libguile_curl_la_LDFLAGS = \
  -version-info $(LIBGUILE_CURL_INTERFACE)
@@ -90,14 +93,21 @@ endif
 # Guile Modules #
 #################
 
-dist_guilesite_DATA = \
+dist_guilemodule_DATA = \
  module/curl.scm
 
 if GUILD
 $(top_builddir)/module/curl.go: $(top_builddir)/src/libguile-curl.la
 
 guileobject_DATA = \
-  $(dist_guilesite_DATA:%.scm=%.go)
+  $(dist_guilemodule_DATA:%.scm=%.go)
+
+# Install the compiled .go files after the .scm sources, also with
+# 'make -j install': Guile ignores a .go file that is older than its
+# source.  (The variable keeps Automake from treating this as a
+# replacement for its own rule.)
+guile_install_go_files = install-guileobjectDATA
+$(guile_install_go_files): install-dist_guilemoduleDATA
 
 GUILEC_FLAGS = \
  -O2 \
@@ -145,28 +155,23 @@ check_type_SOURCES = \
 	test/check_type.c \
 	$(src_libguile_curl_la_SOURCES)
 check_type_CFLAGS = $(CURL_CFLAGS) $(GUILE_CFLAGS)
-check_type_LDFLAGS = $(CURL_LIBS) $(GUILE_LIBS)
+check_type_LDADD = $(CURL_LIBS) $(GUILE_LIBS)
 
 TESTS += check_type
 
+.PHONY: test
 test: check
 
 #################
 #   Variables   #
 #################
 
-CLEANFILES = \
-  doc/guile-gi.dvi \
-  examples/resources/test.gresource \
-  $(guileobject_DATA) $(pkgguileobject_DATA) $(scriptguileobject_DATA) \
-  $(BUILT_SOURCES) \
-  $(check_DATA) \
-  *.log
+CLEANFILES = $(guileobject_DATA)
 
 EXTRA_DIST = \
 	AUTHORS \
 	NEWS \
-	README \
+	README.md \
 	COPYING \
 	TODO \
 	m4/guile.m4 \
