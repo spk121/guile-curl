@@ -36,6 +36,29 @@ static size_t read_callback (void *ptr, size_t size, size_t nmemb,
 static SCM_THREAD_LOCAL CURLcode error_code = CURLE_OK;
 static SCM_THREAD_LOCAL char error_string[CURL_ERROR_SIZE+1] = "";
 
+/* Record a libcurl failure outside a transfer, so that curl-error-code
+   and curl-error-string agree: the code, and libcurl's message for it.  */
+static void
+record_error (CURLcode code)
+{
+  error_code = code;
+  snprintf (error_string, sizeof error_string, "%s",
+            curl_easy_strerror (code));
+}
+
+/* Record a failed transfer.  During a transfer, CURLOPT_ERRORBUFFER
+   points at error_string, so libcurl has usually written a detailed
+   message there (it clears the buffer when the transfer starts); fall
+   back to its message for the code if it has not.  */
+static void
+record_transfer_error (CURLcode code)
+{
+  error_code = code;
+  if (error_string[0] == '\0')
+    snprintf (error_string, sizeof error_string, "%s",
+              curl_easy_strerror (code));
+}
+
 /* Received data (body or headers) is collected here by write_callback
    and converted to a Scheme object once, after the transfer.  */
 struct recv_buffer
@@ -378,7 +401,7 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
                     SCM_EOL);
   if (code != CURLE_OK)
     {
-      error_code = code;
+      record_error (code);
       scm_misc_error ("curl-easy-setopt", "~A",
                       scm_list_1 (scm_from_locale_string
                                   (curl_easy_strerror (code))));
@@ -427,7 +450,7 @@ cl_easy_getinfo (SCM handle, SCM option)
         }
       else
         {
-          error_code = code;
+          record_error (code);
           return SCM_BOOL_F;
         }
     }
@@ -466,7 +489,7 @@ cl_easy_getinfo (SCM handle, SCM option)
         return scm_from_int64 ((int64_t) c_val);
       else
         {
-          error_code = code;
+          record_error (code);
           return SCM_BOOL_F;
         }
     }
@@ -510,7 +533,7 @@ cl_easy_getinfo (SCM handle, SCM option)
         return scm_from_long(c_val);
       else
         {
-          error_code = code;
+          record_error (code);
           return SCM_BOOL_F;
         }
     }
@@ -540,7 +563,7 @@ cl_easy_getinfo (SCM handle, SCM option)
         }
       else
         {
-          error_code = code;
+          record_error (code);
           return SCM_BOOL_F;
         }
     }
@@ -573,7 +596,7 @@ cl_easy_getinfo (SCM handle, SCM option)
         }
       else
         {
-          error_code = code;
+          record_error (code);
           return SCM_BOOL_F;
         }
     }
@@ -599,7 +622,7 @@ cl_easy_getinfo (SCM handle, SCM option)
         }
       else
         {
-          error_code = code;
+          record_error (code);
           return SCM_BOOL_F;
         }
     }
@@ -618,7 +641,7 @@ cl_easy_getinfo (SCM handle, SCM option)
         return scm_from_double (c_val);
       else
         {
-          error_code = code;
+          record_error (code);
           return SCM_BOOL_F;
         }
     }
@@ -709,13 +732,13 @@ cl_easy_perform (SCM handle, SCM bvflag, SCM headerflag)
     {
       SCM exc = c_handle->pending_exception;
       c_handle->pending_exception = SCM_BOOL_F;
-      error_code = status;
+      record_transfer_error (status);
       scm_throw (scm_car (exc), scm_cdr (exc));
     }
 
   if (status != CURLE_OK)
     {
-      error_code = status;
+      record_transfer_error (status);
       result = SCM_BOOL_F;
     }
   else if (scm_is_true (headerflag))
@@ -938,13 +961,13 @@ cl_easy_perform_to_fd (SCM handle, SCM fd, SCM offset)
     {
       SCM exc = c_handle->pending_exception;
       c_handle->pending_exception = SCM_BOOL_F;
-      error_code = transfer.status;
+      record_transfer_error (transfer.status);
       scm_throw (scm_car (exc), scm_cdr (exc));
     }
 
   if (transfer.status != CURLE_OK)
     {
-      error_code = transfer.status;
+      record_transfer_error (transfer.status);
       if (c_handle->write_errno)
         snprintf (error_string, sizeof error_string,
                   "write failed: %s", strerror (c_handle->write_errno));
@@ -1007,7 +1030,7 @@ cl_easy_send (SCM handle, SCM data)
   free (str);
   if (code != CURLE_OK)
     {
-      error_code = code;
+      record_error (code);
       return SCM_BOOL_F;
     }
   return scm_from_size_t (sent);
@@ -1038,7 +1061,7 @@ cl_easy_receive (SCM handle, SCM max_bytes)
   if (code != CURLE_OK)
     {
       free (buf);
-      error_code = code;
+      record_error (code);
       return SCM_BOOL_F;
     }
   out = scm_c_make_bytevector (n);
@@ -1119,7 +1142,7 @@ cl_easy_upkeep (SCM handle)
   code = curl_easy_upkeep (c_handle->handle);
   if (code != CURLE_OK)
     {
-      error_code = code;
+      record_error (code);
       return SCM_BOOL_F;
     }
   return SCM_BOOL_T;
