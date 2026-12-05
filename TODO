@@ -1,8 +1,7 @@
 TODO
 
-** update to libcurl v8.x
-** httppost needs multiple file sections
-** httppost needs content headers
+** mimepost (and httppost) needs a way to send several files in one
+   field (multipart/mixed, with curl_mime_subparts)
+** mimepost (and httppost) needs a way to set custom headers on a field
+   (curl_mime_headers)
 ** handle CURLINFO_TLS_SSL_PTR
-** handle CURLINFO_CERTINFO
-** test and document curl_easy_getinfo
