@@ -125,12 +125,12 @@ CPPFLAGS="$tmp_CPPFLAGS"
 ##################
 # Check for types, structures, compiler characteristics
 
+dnl Hardening flags for --enable-hardening.  Each one is used only if the
+dnl compiler accepts it.  They do not include optimization or debugging
+dnl flags, which are left to CFLAGS.
 m4_define([compiler_flags_common],[ dnl
  -D_FORTIFY_SOURCE=2 dnl
- -DSCM_DEBUG_TYPING_STRICTNESS=2 dnl
- -O2 dnl
  -pipe dnl
- -g dnl
  -grecord-gcc-switches dnl
  -Wall dnl
  -Werror=format-security dnl
@@ -144,10 +144,6 @@ m4_define([compiler_flags_common],[ dnl
  -fstack-clash-protection dnl
  -fcf-protection dnl
  -fplugin=annobin dnl
- -Wl,--dynamic-list-data dnl
- -Wl,-z,defs dnl
- -Wl,-z,now dnl
- -Wl,-z,relro dnl
  -Wsuggest-attribute=format dnl
  -Wsuggest-attribute=malloc dnl
  -Wsuggest-attribute=noreturn dnl
@@ -159,7 +155,18 @@ AC_ARG_ENABLE([hardening],
               [AS_HELP_STRING([--enable-hardening],
                               [compile with common hardening flags])])
 AS_IF([test "x$enable_hardening" = xyes],
-      [CC_CHECK_CFLAGS_APPEND([compiler_flags_common])])
+      [CC_CHECK_CFLAGS_APPEND([compiler_flags_common])
+       # Linker flags go in LDFLAGS, so that they are used only when
+       # linking.
+       for flag in -Wl,--dynamic-list-data -Wl,-z,defs -Wl,-z,now -Wl,-z,relro; do
+         AC_MSG_CHECKING([if $CC supports $flag when linking])
+         hardening_save_LDFLAGS=$LDFLAGS
+         LDFLAGS="$LDFLAGS $flag"
+         AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])],
+                        [AC_MSG_RESULT([yes])],
+                        [AC_MSG_RESULT([no])
+                         LDFLAGS=$hardening_save_LDFLAGS])
+       done])
 
 ##################
 # Check for library functions
