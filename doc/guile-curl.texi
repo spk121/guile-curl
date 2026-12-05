@@ -547,13 +547,15 @@ sending HTTP/2 PING frames on idle connections that need them.  Returns
 
 @deffn Procedure curl-error-string
 @deffnx Procedure curl-error-code
-After a procedure of this library fails, such as
+When libcurl reports a failure to a procedure of this library, such as
 @code{curl-easy-perform} returning @code{#f} or @code{curl-easy-setopt}
-raising an error, these return information about the failure:
-@code{curl-error-string} as a message, and @code{curl-error-code} as one
-of the integer error codes from libcurl's @file{<curl/curl.h>}
-(@pxref{Error Codes}).  The error is recorded per thread, so another
-thread's failure does not change it.
+raising an error because libcurl rejected a value, these return
+information about it: @code{curl-error-string} as a message, and
+@code{curl-error-code} as one of the integer error codes from libcurl's
+@file{<curl/curl.h>} (@pxref{Error Codes}).  Errors found before libcurl
+is called, such as an unknown option or an argument of the wrong type,
+raise an error without changing them.  They are recorded per thread, so
+another thread's failure does not change them either.
 @end deffn
 
 @deffn Procedure bv->url-encoded-bv bv
