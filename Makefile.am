@@ -98,6 +98,13 @@ $(top_builddir)/module/curl.go: $(top_builddir)/src/libguile-curl.la
 guileobject_DATA = \
   $(dist_guilemodule_DATA:%.scm=%.go)
 
+# Install the compiled .go files after the .scm sources, also with
+# 'make -j install': Guile ignores a .go file that is older than its
+# source.  (The variable keeps Automake from treating this as a
+# replacement for its own rule.)
+guile_install_go_files = install-guileobjectDATA
+$(guile_install_go_files): install-dist_guilemoduleDATA
+
 GUILEC_FLAGS = \
  -O2 \
  -Warity-mismatch \
@@ -144,10 +151,11 @@ check_type_SOURCES = \
 	test/check_type.c \
 	$(src_libguile_curl_la_SOURCES)
 check_type_CFLAGS = $(CURL_CFLAGS) $(GUILE_CFLAGS)
-check_type_LDFLAGS = $(CURL_LIBS) $(GUILE_LIBS)
+check_type_LDADD = $(CURL_LIBS) $(GUILE_LIBS)
 
 TESTS += check_type
 
+.PHONY: test
 test: check
 
 #################
