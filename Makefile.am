@@ -171,7 +171,7 @@ CLEANFILES = $(guileobject_DATA)
 EXTRA_DIST = \
 	AUTHORS \
 	NEWS \
-	README \
+	README.md \
 	COPYING \
 	TODO \
 	m4/guile.m4 \
