@@ -91,10 +91,11 @@ m4_ifndef([AC_LIB_LINKFLAGS_FROM_LIBS],
 GUILE_FLAGS
 GUILE_SITE_DIR
 
-dnl Installation directories for .scm and .go files.
-guilemoduledir="${datarootdir}/guile/site/$GUILE_EFFECTIVE_VERSION"
+dnl Installation directories for the Scheme module (.scm), its compiled
+dnl form (.go) and the extension library.  Makefile.am uses these.
+guilemoduledir="${datadir}/guile/site/$GUILE_EFFECTIVE_VERSION"
 guileobjectdir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/site-ccache"
-guileextensiondir=${libdir}/guile/$GUILE_EFFECTIVE_VERSION/extensions
+guileextensiondir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/extensions"
 AC_SUBST([guilemoduledir])
 AC_SUBST([guileobjectdir])
 AC_SUBST([guileextensiondir])
@@ -186,6 +187,14 @@ if test "$guilemoduledir" != "$GUILE_SITE"; then
    [This Guile expects them in ${GUILE_SITE}.]
    [If these differ, you may have to adjust the `GUILE_LOAD_PATH' environment]
    [variable.])
+fi
+
+if test "x$GUILE_SITE_CCACHE" != "x"; then
+if test "$guileobjectdir" != "$GUILE_SITE_CCACHE"; then
+   AC_MSG_WARN([]
+   [The compiled Guile modules will be installed in ${guileobjectdir}.]
+   [This Guile expects them in ${GUILE_SITE_CCACHE}.])
+fi
 fi
 
 if test "x$GUILE_EXTENSION" != "x"; then

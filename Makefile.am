@@ -21,9 +21,8 @@ ACLOCAL_AMFLAGS = -I m4 --install
 #  Directories  #
 #################
 
+# guilemoduledir, guileobjectdir and guileextensiondir come from configure.
 exampledir = $(datadir)/doc/guile-curl
-guilesitedir = $(datadir)/guile/site/$(GUILE_EFFECTIVE_VERSION)
-guileextensiondir = $(libdir)/guile/$(GUILE_EFFECTIVE_VERSION)/extensions
 
 #################
 #   Top Level   #
@@ -90,14 +89,14 @@ endif
 # Guile Modules #
 #################
 
-dist_guilesite_DATA = \
+dist_guilemodule_DATA = \
  module/curl.scm
 
 if GUILD
 $(top_builddir)/module/curl.go: $(top_builddir)/src/libguile-curl.la
 
 guileobject_DATA = \
-  $(dist_guilesite_DATA:%.scm=%.go)
+  $(dist_guilemodule_DATA:%.scm=%.go)
 
 GUILEC_FLAGS = \
  -O2 \
