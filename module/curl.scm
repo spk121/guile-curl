@@ -692,9 +692,7 @@ cache, the cookies or the shared."
     (rtsp-session-id ,CURLOPT_RTSP_SESSION_ID string)
     (rtsp-stream-uri ,CURLOPT_RTSP_STREAM_URI string)
     (rtsp-transport ,CURLOPT_RTSP_TRANSPORT string)
-    ;; rtsp-header is unimplmented
     (rtsp-client-cseq ,CURLOPT_RTSP_CLIENT_CSEQ integer)
-    ;; rtsp-server-cseq is unimplemented
 
     ;; PROTOCOL OPTIONS
     (transfertext ,CURLOPT_TRANSFERTEXT boolean)
