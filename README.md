@@ -36,13 +36,23 @@ gettext.
 
 ## Installing
 
-By default, the Guile module, its compiled form and the extension
-library are installed in the directories that Guile reports, so that
-Guile finds them without any setup; `--prefix` does not change those
-three.  To install them under `--prefix` instead, following the GNU
-directory layout, configure with `--with-gnu-filesystem-hierarchy`, and
-then add the directories that configure reports to `GUILE_LOAD_PATH`,
-`GUILE_LOAD_COMPILED_PATH` and `GUILE_EXTENSIONS_PATH`.
+When configure is given no installation directory, the Guile module,
+its compiled form and the extension library are installed in the
+directories that Guile reports, so that Guile finds them without any
+setup.
+
+When `--prefix`, `--exec-prefix`, `--libdir`, `--datarootdir` or
+`--datadir` is given, they follow the GNU directory layout instead, as
+any other package would: for example, `--prefix=/opt/guile-curl`
+installs the module in `/opt/guile-curl/share/guile/site/3.0`.  If Guile
+does not look there, configure says so; add the directories it reports
+to `GUILE_LOAD_PATH`, `GUILE_LOAD_COMPILED_PATH` and
+`GUILE_EXTENSIONS_PATH`.
+
+To choose either layout explicitly, configure with
+`--with-gnu-filesystem-hierarchy` or
+`--without-gnu-filesystem-hierarchy`; the latter installs the three in
+Guile's directories even when `--prefix` is given.
 
 ## Contact
 

@@ -89,21 +89,42 @@ GUILE_SITE_DIR
 
 AC_ARG_WITH([gnu-filesystem-hierarchy],
             [AS_HELP_STRING([--with-gnu-filesystem-hierarchy],
-                            [Strictly follow GNU Filesystem Hierarchy when installing, instead of querying Guile to discover the install directories that it expects.])],
+                            [Strictly follow GNU Filesystem Hierarchy when installing, instead of querying Guile to discover the install directories that it expects.  This is the default when --prefix, --exec-prefix, --libdir, --datarootdir or --datadir is given; --without-gnu-filesystem-hierarchy installs in Guile's directories anyway.])],
             [AS_CASE(["$withval"],
                      [yes|no], [],
                      [AC_MSG_ERROR([bad value $withval for --with-gnu-filesystem-hierarchy])])],
-            [with_gnu_filesystem_hierarchy=no])
+            [with_gnu_filesystem_hierarchy=auto])
 
 dnl Installation directories for the Scheme module (.scm), its compiled
 dnl form (.go) and the extension library.  Makefile.am uses these.
 dnl
-dnl By default they are the directories this Guile reports, so that it
-dnl finds guile-curl without any setup; --prefix does not change them.
-dnl With --with-gnu-filesystem-hierarchy they follow the GNU directory
-dnl variables (${datadir}, ${libdir} and so ${prefix}), which make
-dnl distcheck needs.  A directory that Guile does not report falls back
+dnl When no installation directory is given, they are the directories
+dnl this Guile reports, so that it finds guile-curl without any setup.
+dnl When --prefix or another option they derive from is given, or with
+dnl --with-gnu-filesystem-hierarchy, they follow the GNU directory
+dnl variables (${datadir}, ${libdir} and so ${prefix}), as users of
+dnl --prefix expect.  A directory that Guile does not report falls back
 dnl to the GNU one.
+dnl
+dnl An option counts as given when its variable differs from Autoconf's
+dnl default; prefix and exec_prefix stay NONE until AC_OUTPUT.
+AS_IF([test "x$with_gnu_filesystem_hierarchy" = xauto],
+      [guile_curl_dir_options=
+       test "x$prefix" != xNONE &&
+         guile_curl_dir_options="$guile_curl_dir_options --prefix"
+       test "x$exec_prefix" != xNONE &&
+         guile_curl_dir_options="$guile_curl_dir_options --exec-prefix"
+       test "x$libdir" != 'x${exec_prefix}/lib' &&
+         guile_curl_dir_options="$guile_curl_dir_options --libdir"
+       test "x$datarootdir" != 'x${prefix}/share' &&
+         guile_curl_dir_options="$guile_curl_dir_options --datarootdir"
+       test "x$datadir" != 'x${datarootdir}' &&
+         guile_curl_dir_options="$guile_curl_dir_options --datadir"
+       AS_IF([test "x$guile_curl_dir_options" != x],
+             [with_gnu_filesystem_hierarchy=yes
+              AC_MSG_NOTICE([Following the GNU directory layout, because of:$guile_curl_dir_options])],
+             [with_gnu_filesystem_hierarchy=no])])
+
 gnu_guilemoduledir="${datadir}/guile/site/$GUILE_EFFECTIVE_VERSION"
 gnu_guileobjectdir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/site-ccache"
 gnu_guileextensiondir="${libdir}/guile/$GUILE_EFFECTIVE_VERSION/extensions"
