@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 120
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     # The script records each phase's exit status in hurd-status, prints
     # the test logs, and then fails the step if any phase failed.  hurd-vm
