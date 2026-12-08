@@ -67,7 +67,7 @@ jobs:
           ls doc/guile-curl.html
 
       - name: Setup GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload documentation as artifact
         uses: actions/upload-pages-artifact@v3
