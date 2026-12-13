@@ -768,4 +768,19 @@ closes, or TIMEOUT-SECONDS pass.  Returns the text received."
     (curl-easy-perform h)
     (test-equal "curl-easy-upkeep" #t (curl-easy-upkeep h))))
 
+(test-group "versions"
+  (let ((version-string? (lambda (s)
+                           (and (string? s)
+                                (regexp-exec (make-regexp "^[0-9]+\\.[0-9]+\\.[0-9]+") s)
+                                #t))))
+    (test-assert "guile-curl-version is MAJOR.MINOR.MICRO"
+      (version-string? (guile-curl-version)))
+    (test-assert "curl-version is MAJOR.MINOR.MICRO"
+      (version-string? (curl-version)))
+    (test-assert "curl-version is not the whole description"
+      (not (string-index (curl-version) #\space)))
+    (test-assert "curl-version-full starts with libcurl/ and curl-version"
+      (string-prefix? (string-append "libcurl/" (curl-version))
+                      (curl-version-full)))))
+
 (test-end "regression")

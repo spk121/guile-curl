@@ -8,6 +8,11 @@ For Release 1.0.2 - unreleased
       these is given.  --with-gnu-filesystem-hierarchy and
       --without-gnu-filesystem-hierarchy choose either layout
       explicitly.
+    - New procedures: guile-curl-version returns the version of
+      guile-curl, such as "1.0.2"; curl-version returns the version of
+      the libcurl in use, such as "8.5.0"; and curl-version-full returns
+      libcurl's full description of itself from curl_version(), such as
+      "libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3".
 
 For Release 1.0.1 - Dec 5, 2026
 
