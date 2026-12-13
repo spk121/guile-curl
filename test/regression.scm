@@ -79,6 +79,9 @@ Return the server's base URL."
     (setsockopt sock SOL_SOCKET SO_REUSEADDR 1)
     (bind sock AF_INET INADDR_LOOPBACK 0)
     (let ((port (sockaddr:port (getsockname sock))))
+      ;; Listen before any request is made: until then, connecting is
+      ;; refused.  run-server listens again, which does no harm.
+      (listen sock 128)
       (begin-thread
        (run-server echo-handler 'http `(#:socket ,sock)))
       (format #f "http://127.0.0.1:~a/" port))))
@@ -767,5 +770,20 @@ closes, or TIMEOUT-SECONDS pass.  Returns the text received."
   (let ((h (make-handle)))
     (curl-easy-perform h)
     (test-equal "curl-easy-upkeep" #t (curl-easy-upkeep h))))
+
+(test-group "versions"
+  (let ((version-string? (lambda (s)
+                           (and (string? s)
+                                (regexp-exec (make-regexp "^[0-9]+\\.[0-9]+\\.[0-9]+") s)
+                                #t))))
+    (test-assert "guile-curl-version is MAJOR.MINOR.MICRO"
+      (version-string? (guile-curl-version)))
+    (test-assert "curl-version is MAJOR.MINOR.MICRO"
+      (version-string? (curl-version)))
+    (test-assert "curl-version is not the whole description"
+      (not (string-index (curl-version) #\space)))
+    (test-assert "curl-version-full starts with libcurl/ and curl-version"
+      (string-prefix? (string-append "libcurl/" (curl-version))
+                      (curl-version-full)))))
 
 (test-end "regression")
