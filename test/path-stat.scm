@@ -170,6 +170,10 @@
 
 (let ((sock (socket PF_UNIX SOCK_STREAM 0)))
   (bind sock AF_UNIX socket-file)
+  ;; Listen before any request is made: until then, connecting to the
+  ;; socket fails with ECONNREFUSED.  run-server listens again, which
+  ;; does no harm.
+  (listen sock 128)
   (begin-thread
    (run-server engine-handler 'http `(#:socket ,sock))))
 
