@@ -51,45 +51,50 @@ AM_DISTCHECK_CONFIGURE_FLAGS = --with-gnu-filesystem-hierarchy
 #  libguile-curl  #
 ###################
 
-guileextension_LTLIBRARIES = src/libguile-curl.la
+EXTENSION = src/$(EXTENSION_PREFIX)guile-curl$(EXTENSION_EXT)
 
-src_libguile_curl_la_c_sources = \
+all-local: $(EXTENSION)
+
+# This archive is never built.  Declaring it makes Automake write the rules
+# that compile, track the dependencies of, and distribute the sources.
+EXTRA_LIBRARIES = src/libextension.a
+
+src_libextension_a_SOURCES = \
 	src/const.c \
 	src/type.c \
 	src/func.c \
-	src/main.c
-
-src_libguile_curl_la_internal_headers = \
+	src/main.c \
 	src/visibility.h \
 	src/const.h \
 	src/type.h \
 	src/func.h
 
-src_libguile_curl_la_SOURCES = \
-  $(src_libguile_curl_la_internal_headers) \
-  $(src_libguile_curl_la_c_sources)
-
-AM_CFLAGS = \
+src_libextension_a_CFLAGS = \
+	$(EXTENSION_CFLAGS) \
 	$(CURL_CFLAGS) \
 	$(GUILE_CFLAGS)
 
 ETAGS_ARGS = module/curl.scm
 
-src_libguile_curl_la_LDFLAGS = \
- -version-info $(LIBGUILE_CURL_INTERFACE)
+$(EXTENSION): $(src_libextension_a_OBJECTS)
+	$(AM_V_CCLD)$(CC) $(CFLAGS) $(EXTENSION_LDFLAGS) $(LDFLAGS) -o $@ \
+	  $(src_libextension_a_OBJECTS) $(CURL_LIBS) $(GUILE_LIBS) $(LIBS)
 
-src_libguile_curl_la_LIBADD = $(CURL_LIBS) $(GUILE_LIBS)
+# Install it as a program: Windows loads a DLL only if it is executable, and
+# 'make install-strip' strips it.
+install-exec-local: $(EXTENSION)
+	$(MKDIR_P) "$(DESTDIR)$(guileextensiondir)"
+	$(INSTALL_PROGRAM) $(EXTENSION) "$(DESTDIR)$(guileextensiondir)"
 
-if BUILDING_DLL
-AM_CFLAGS += -DCL_DLL -DCL_DLL_EXPORTS
-src_libguile_curl_la_LDFLAGS += -no-undefined
-# For MinGW, force the dll to be installed in $(guileextensiondir)
-# instead of $(guileextensiondir)/../bin
-src_libguile_curl_la_LDFLAGS += -bindir $(DESTDIR)$(guileextensiondir)
-endif
-if !DLL_VERSION_INFO
-src_libguile_curl_la_LDFLAGS += -avoid-version
-endif
+uninstall-local:
+	rm -f "$(DESTDIR)$(guileextensiondir)/$(EXTENSION_PREFIX)guile-curl$(EXTENSION_EXT)"
+
+# Make Guile load the extension from the build tree.  Guile 2.2 reads only
+# LTDL_LIBRARY_PATH; Guile 3.0 looks in GUILE_EXTENSIONS_PATH first.
+use_built_extension = \
+	GUILE_EXTENSIONS_PATH='$(abs_builddir)/src'; \
+	LTDL_LIBRARY_PATH='$(abs_builddir)/src'; \
+	export GUILE_EXTENSIONS_PATH LTDL_LIBRARY_PATH;
 
 #################
 # Guile Modules #
@@ -99,7 +104,7 @@ dist_guilemodule_DATA = \
  module/curl.scm
 
 if GUILD
-$(top_builddir)/module/curl.go: $(top_builddir)/src/libguile-curl.la
+module/curl.go: $(EXTENSION)
 
 guileobject_DATA = \
   $(dist_guilemodule_DATA:%.scm=%.go)
@@ -121,8 +126,8 @@ GUILEC_FLAGS = \
  --load-path=$(abs_builddir)/module
 
 .scm.go:
+	$(use_built_extension) \
 	GUILE_AUTO_COMPILE=0 \
-	LTDL_LIBRARY_PATH=$(abs_builddir)/src/.libs \
 	$(GUILD) compile --target="$(host)" $(GUILEC_FLAGS) \
 	-o "$@" "$<"
 endif
@@ -133,7 +138,8 @@ endif
 
 TEST_EXTENSIONS = .scm
 
-TESTS_LTDLOPEN = -dlopen ${abs_top_builddir}/src/libguile-curl.la
+AM_TESTS_ENVIRONMENT = $(use_built_extension)
+
 TESTS = \
   test/bytevectors.scm \
   test/setopt.scm \
@@ -143,7 +149,6 @@ TESTS = \
   test/path-stat.scm
 
 SCM_LOG_DRIVER = \
-  $(top_builddir)/libtool $(TESTS_LTDLOPEN) --mode=execute \
   $(GUILE) --no-auto-compile \
    -L $(abs_srcdir)/module \
    -L $(abs_builddir)/module \
@@ -156,7 +161,7 @@ check_PROGRAMS = check_type
 
 check_type_SOURCES = \
 	test/check_type.c \
-	$(src_libguile_curl_la_SOURCES)
+	$(src_libextension_a_SOURCES)
 check_type_CFLAGS = $(CURL_CFLAGS) $(GUILE_CFLAGS)
 check_type_LDADD = $(CURL_LIBS) $(GUILE_LIBS)
 
@@ -169,7 +174,7 @@ test: check
 #   Variables   #
 #################
 
-CLEANFILES = $(guileobject_DATA)
+CLEANFILES = $(EXTENSION) $(guileobject_DATA)
 
 EXTRA_DIST = \
 	AUTHORS \

@@ -30,47 +30,42 @@ AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_MACRO_DIR([m4])
 
 ##################
-# Set some version constants
-# The package version above (MAJOR.MINOR.MICRO, semantic versioning)
-# and the shared library's libtool version below are independent.
-#
-# LIBGUILE_CURL_INTERFACE is libtool's CURRENT:REVISION:AGE.  Before a
-# release, update it following libtool's rules:
-#  - If the library's source changed at all, increment REVISION.
-#  - If any interface was added, removed or changed, increment CURRENT
-#    and set REVISION to 0.
-#  - If any interface was added, increment AGE.
-#  - If any interface was removed or changed incompatibly, set AGE to 0.
-# CURRENT - AGE is the major number in the library's file name
-# (libguile-curl.so.MAJOR).
-#
-# 1.0.0 is 3:0:0 (was 2:2:0): interfaces were removed (the httppost
-# conversion functions and the CURLOPT_HTTPPOST binding) and added.
-# 1.0.1 is 3:1:0: the library's source changed (empty blob options) but
-# no interface did.  (The restored httppost option is defined in the
-# Scheme module.)
-LIBGUILE_CURL_INTERFACE="3:1:0"
-AC_SUBST([LIBGUILE_CURL_INTERFACE])
-
-##################
 # Check for Programs
 AC_CANONICAL_HOST
 AM_PROG_AR
-LT_INIT([disable-fast-install win32-dll disable-static shared])
-
+AC_PROG_RANLIB
 
 ##################
-# Initial guess of platform specific options
+# How to build the extension library
+#
+# The extension is only ever loaded by Guile, with dlopen, and never linked
+# with.  So it is one file with no version number, whose name is the one
+# that Guile's load-extension looks for.
+#
+#   EXTENSION_PREFIX, EXTENSION_EXT   the parts of its name
+#   EXTENSION_CFLAGS                  flags to compile its objects
+#   EXTENSION_LDFLAGS                 flags to link it
 
+AC_MSG_CHECKING([how to build a Guile extension])
+EXTENSION_PREFIX=lib
+EXTENSION_LDFLAGS=-shared
 AS_CASE([$host_os],
-        [mingw*], [building_dll=yes;dll_version_info=no],
-        [cygwin*], [building_dll=yes;dll_version_info=no],
-        [pw32*], [building_dll=yes;dll_version_info=yes],
-        [cegcc*], [building_dll=yes;dll_version_info=yes],
-        [building_dll=no;dll_version_info=yes])
-
-AM_CONDITIONAL([BUILDING_DLL], [test "$building_dll" = yes])
-AM_CONDITIONAL([DLL_VERSION_INFO], [test "$dll_version_info" = yes])
+        [cygwin*|mingw*],
+        [EXTENSION_EXT=.dll
+         EXTENSION_CFLAGS='-DDLL_EXPORT -DCL_DLL -DCL_DLL_EXPORTS'],
+        [EXTENSION_EXT=.so
+         EXTENSION_CFLAGS=-fPIC])
+dnl On Cygwin, Guile replaces the 'lib' it is given with 'cyg'.  DLLs need
+dnl distinct base addresses there for fork to work.
+AS_CASE([$host_os],
+        [cygwin*],
+        [EXTENSION_PREFIX=cyg
+         EXTENSION_LDFLAGS='-shared -Wl,--enable-auto-image-base'])
+AC_MSG_RESULT([${EXTENSION_PREFIX}NAME$EXTENSION_EXT, with $EXTENSION_CFLAGS $EXTENSION_LDFLAGS])
+AC_SUBST([EXTENSION_PREFIX])
+AC_SUBST([EXTENSION_EXT])
+AC_SUBST([EXTENSION_CFLAGS])
+AC_SUBST([EXTENSION_LDFLAGS])
 
 ##################
 # Check for libraries

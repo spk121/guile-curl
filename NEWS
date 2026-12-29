@@ -13,6 +13,12 @@ For Release 1.0.2 - unreleased
       the libcurl in use, such as "8.5.0"; and curl-version-full returns
       libcurl's full description of itself from curl_version(), such as
       "libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3".
+    - The build no longer uses libtool.  Only Guile loads the extension
+      library, so it is now a single file without a version number, such
+      as libguile-curl.so; libguile-curl.la, libguile-curl.so.3 and, on
+      Windows, libguile-curl.dll.a are no longer installed.  Installing
+      over an earlier version leaves its copies of these behind: they
+      are not used, and can be removed.
 
 For Release 1.0.1 - Dec 5, 2026
 

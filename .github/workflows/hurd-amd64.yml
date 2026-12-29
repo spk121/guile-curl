@@ -41,7 +41,6 @@ jobs:
             build-essential \
             autoconf \
             automake \
-            libtool \
             pkg-config \
             gettext \
             autopoint \

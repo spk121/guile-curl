@@ -1,4 +1,5 @@
 #!/bin/sh
+# Run a test script under gdb, from this directory of the build tree.
 
-libtool -dlopen ../src/libguile-curl.la \
-    --mode=execute gdb --args guile -L .. -L ../src -s $1
+LTDL_LIBRARY_PATH=../src GUILE_EXTENSIONS_PATH=../src \
+    exec gdb --args guile -L .. -L ../module -s "$1"
