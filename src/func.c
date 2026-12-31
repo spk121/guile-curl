@@ -264,7 +264,15 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
           if (code == CURLE_OK)
             set_postdata (c_handle, m, len, 1);
           else
-            clear_postdata (c_handle);
+            {
+              /* The copy failed, and curl still points at the previous
+                 data, maybe the buffer freed below, with the size just
+                 set.  Give it an empty body instead.  */
+              curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDSIZE_LARGE,
+                                (curl_off_t) 0);
+              curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDS, "");
+              set_postdata (c_handle, (const uint8_t *) "", 0, 0);
+            }
           free (m);
           /* Curl no longer uses any buffer kept for CURLOPT_POSTFIELDS.  */
           free (c_handle->postfields);
