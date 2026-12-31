@@ -216,27 +216,30 @@ Return the server's base URL."
       (and (list? result) (cadr result)))
     ;; Whether libcurl sends QUIT here, and from which handle, depends
     ;; on its version: 8.5.0 sends it from an internal handle, and
-    ;; newer ones, as on Debian GNU/Hurd, may not send it at all.  So
-    ;; give a QUIT time to arrive, but do not require one.  This can
-    ;; only show harm by crashing.
-    (curl-easy-cleanup h)
-    (test-assert "curl-easy-cleanup after an FTP transfer is harmless"
-      (begin (wait-for-quits 1 2) #t))
-    (let ((h (curl-easy-init)))
+    ;; newer ones, as on Debian GNU/Hurd, may not send it at all.  When
+    ;; no QUIT arrives, nothing was delivered during shutdown, so the
+    ;; test is skipped rather than passed.  It can only show harm by
+    ;; crashing.
+    (let ((before (ftp-quits)))
+      (curl-easy-cleanup h)
+      (unless (wait-for-quits (+ before 1) 2)
+        (test-skip 1))
+      (test-assert "curl-easy-cleanup after an FTP transfer is harmless" #t))
+    (let ((h (curl-easy-init))
+          (before (ftp-quits)))
       (curl-easy-setopt h 'url ftp-url)
       (curl-easy-setopt h 'noproxy "*")
       (curl-easy-perform h #f #t)
       (set! h #f)
-      (gc) (gc)
-      ;; This can only show harm by crashing.
+      ;; Finalizers may not run at once; more allocation helps.
+      (let loop ((i 0))
+        (unless (or (> (ftp-quits) before) (= i 50))
+          (make-bytevector 1000000) (gc) (usleep 20000)
+          (loop (1+ i))))
+      (unless (> (ftp-quits) before)
+        (test-skip 1))
       (test-assert "collecting the handle after an FTP transfer is harmless"
-        (begin
-          ;; Finalizers may not have run yet; more allocation helps.
-          (let loop ((i 0))
-            (unless (or (>= (ftp-quits) 2) (= i 50))
-              (make-bytevector 1000000) (gc) (usleep 20000)
-              (loop (1+ i))))
-          #t)))))
+        #t))))
 
 ;;; Forms (CURLOPT_MIMEPOST).  These began as regression tests for the
 ;;; old curl_formadd code (a form set on the wrong object, freed wrongly,
