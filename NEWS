@@ -1,3 +1,14 @@
+For Release 1.0.2 - unreleased
+
+    - When --prefix, --exec-prefix, --libdir, --datarootdir or --datadir
+      is given, configure now installs the Guile module, its compiled
+      form and the extension in the GNU directories under them, as
+      users of --prefix expect, instead of in the directories that
+      Guile reports.  Guile's directories are still used when none of
+      these is given.  --with-gnu-filesystem-hierarchy and
+      --without-gnu-filesystem-hierarchy choose either layout
+      explicitly.
+
 For Release 1.0.1 - Dec 5, 2026
 
     - The httppost option, removed in 1.0.0, is back, for programs
