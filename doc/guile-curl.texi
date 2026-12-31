@@ -1179,7 +1179,10 @@ source.  There is no need to hold on to the bytevector passed to the
 The @code{copypostfields} option works the same way: its size is also
 set automatically, so the data may contain any bytes, including NUL.
 The @code{postfieldsize} and @code{postfieldsize-large} options are
-rarely needed with either.
+rarely needed with either.  After @code{postfields}, they can only make
+the data sent shorter: a size larger than the data raises an error, and
+@code{-1}, which in the C API means the data is a NUL-terminated string,
+means the data up to its first NUL byte, or all of it if it has none.
 
 @node Integer Constants for protocols, Integer Constants for proxytype, Postfields, Option Data Types
 @subsubsection Integer Constants for protocols

@@ -9,6 +9,14 @@ For Release 1.0.2 - Dec 31, 2026
       --without-gnu-filesystem-hierarchy choose either layout
       explicitly.
     - Fix flaky http tests
+    - Security: the postfieldsize and postfieldsize-large options are
+      now checked against the data given to postfields.  A size larger
+      than that data made the next POST send the heap memory after it to
+      the server, and -1 made libcurl read the data, which has no
+      terminating NUL, as a C string.  A larger size now raises an
+      error, and -1 means the data up to its first NUL byte, or all of
+      it.  Programs that pass a size from outside could disclose process
+      memory or crash.
 
 For Release 1.0.1 - Dec 5, 2026
 

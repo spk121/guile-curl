@@ -402,6 +402,55 @@ the boundaries."
       (string-append "POST\n" (string #\x #\nul #\y))
       (curl-easy-perform h))))
 
+;;; postfieldsize and postfieldsize-large went to curl unchecked, so a
+;;; size larger than the postfields data made curl send the heap memory
+;;; after it, and -1 made curl read the data, which has no terminating
+;;; NUL, with strlen.
+
+(define (setopt-error-message h option value)
+  (catch 'misc-error
+    (lambda () (curl-easy-setopt h option value) #f)
+    (lambda (key subr fmt args . rest)
+      (apply format #f fmt args))))
+
+(test-group "postfieldsize is checked against the postfields data"
+  (let ((h (make-handle)))
+    (curl-easy-setopt h 'postfields "abc")
+    (test-equal "a larger postfieldsize is refused"
+      "size 10 is larger than the 3 bytes of postfields"
+      (setopt-error-message h 'postfieldsize 10))
+    (let ((code (curl-error-code)))
+      (test-assert "a larger postfieldsize-large is refused"
+        (string? (setopt-error-message h 'postfieldsize-large 10)))
+      (test-equal "the refusal does not change curl-error-code"
+        code (curl-error-code)))
+    (test-equal "and the data is still sent whole"
+      "POST\nabc" (curl-easy-perform h))
+    (curl-easy-setopt h 'postfieldsize 2)
+    (test-equal "a smaller postfieldsize sends a prefix"
+      "POST\nab" (curl-easy-perform h))
+    (curl-easy-setopt h 'postfieldsize-large 3)
+    (test-equal "postfieldsize-large can restore the whole size"
+      "POST\nabc" (curl-easy-perform h))
+    (curl-easy-setopt h 'postfieldsize -1)
+    (test-equal "-1 without a NUL sends all the data"
+      "POST\nabc" (curl-easy-perform h))
+    (curl-easy-setopt h 'postfields (u8-list->bytevector '(65 66 0 67)))
+    (curl-easy-setopt h 'postfieldsize -1)
+    (test-equal "-1 sends the data up to the first NUL"
+      "POST\nAB" (curl-easy-perform h))
+    (test-assert "a size below -1 is refused by curl"
+      (string? (setopt-error-message h 'postfieldsize -2))))
+  (let ((h (make-handle)))
+    (curl-easy-setopt h 'postfields "")
+    (test-assert "empty postfields have no bytes to spare"
+      (string? (setopt-error-message h 'postfieldsize 1)))
+    (test-equal "and send an empty POST"
+      "POST\n" (curl-easy-perform h))
+    (curl-easy-reset h)
+    (test-equal "after curl-easy-reset the size is not limited" #f
+      (setopt-error-message h 'postfieldsize 10))))
+
 ;;; An empty form, '(), must not be taken for an empty list of strings.
 
 (test-group "empty mimepost"
