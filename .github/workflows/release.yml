@@ -37,7 +37,7 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
@@ -47,7 +47,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            autoconf automake libtool pkg-config gettext texinfo make gcc \
+            autoconf automake pkg-config gettext texinfo make gcc \
             guile-3.0-dev libcurl4-openssl-dev
 
       - name: Bootstrap and configure
@@ -95,7 +95,7 @@ jobs:
 
       - name: Upload the test logs
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: test-logs (release)
           path: |
