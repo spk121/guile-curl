@@ -10,13 +10,14 @@ For Release 1.0.2 - Dec 31, 2026
       explicitly.
     - Fix flaky http tests
     - Security: the postfieldsize and postfieldsize-large options are
-      now checked against the data given to postfields.  A size larger
-      than that data made the next POST send the heap memory after it to
-      the server, and -1 made libcurl read the data, which has no
-      terminating NUL, as a C string.  A larger size now raises an
-      error, and -1 means the data up to its first NUL byte, or all of
-      it.  Programs that pass a size from outside could disclose process
-      memory or crash.
+      now checked against the data given to postfields or
+      copypostfields.  A size larger than that data made the next POST
+      send the heap memory after it to the server, or, after
+      copypostfields, read the body from stdin; and -1 made libcurl read
+      the data, which has no terminating NUL, as a C string.  A larger
+      size now raises an error, and -1 means the data up to its first
+      NUL byte, or all of it.  Programs that pass a size from outside
+      could disclose process memory or crash.
     - curl-easy-perform no longer leaves the handle's header and write
       callbacks pointing at its own stack frame when it returns.  curl
       can deliver data after a transfer, such as the reply to the QUIT

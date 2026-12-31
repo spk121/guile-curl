@@ -190,6 +190,28 @@ is_blob_option (CURLoption option)
     }
 }
 
+/* Note that curl now sends the LEN bytes at DATA, for the checks made
+   by the size options.  */
+static void
+set_postdata (handle_post_t *c_handle, const uint8_t *data, size_t len,
+              int copied)
+{
+  const uint8_t *nul = len > 0 ? memchr (data, '\0', len) : NULL;
+  c_handle->postdata_set = 1;
+  c_handle->postdata_copied = copied;
+  c_handle->postdata_limit = len;
+  c_handle->postdata_strlen = nul ? (size_t) (nul - data) : len;
+}
+
+static void
+clear_postdata (handle_post_t *c_handle)
+{
+  c_handle->postdata_set = 0;
+  c_handle->postdata_copied = 0;
+  c_handle->postdata_limit = 0;
+  c_handle->postdata_strlen = 0;
+}
+
 SCM DLL_PUBLIC
 cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
 {
@@ -220,6 +242,7 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
                             (curl_off_t) len);
           c_handle->postfieldsize = len;
           code = curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDS, (char *) m);
+          set_postdata (c_handle, m, len, 0);
         }
       else
         scm_misc_error ("curl-easy-setopt",
@@ -238,6 +261,10 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
                             (curl_off_t) len);
           code = curl_easy_setopt (c_handle->handle, CURLOPT_COPYPOSTFIELDS,
                                    m ? (char *) m : "");
+          if (code == CURLE_OK)
+            set_postdata (c_handle, m, len, 1);
+          else
+            clear_postdata (c_handle);
           free (m);
           /* Curl no longer uses any buffer kept for CURLOPT_POSTFIELDS.  */
           free (c_handle->postfields);
@@ -320,30 +347,30 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
     }
   else if ((c_option == CURLOPT_POSTFIELDSIZE
             || c_option == CURLOPT_POSTFIELDSIZE_LARGE)
-           && c_handle->postfields != NULL && scm_is_integer (param))
+           && c_handle->postdata_set && scm_is_integer (param))
     {
-      /* Curl reads the postfields from this handle's buffer, which
-         holds exactly postfieldsize bytes and no terminating NUL.  A
-         larger size would make curl send the memory after it, and -1,
-         which asks curl to use strlen, would read past it, so neither
-         goes to curl as it is.  */
+      /* Curl sends the data given with postfields, from this handle's
+         buffer, or with copypostfields, from its own copy.  Neither has
+         a terminating NUL, so a size of -1, which asks curl to use
+         strlen, would read past it, and a larger size would make curl
+         send the memory after the buffer, or drop its copy and read the
+         body from stdin.  So -1 becomes the length up to the first NUL,
+         and a larger size is refused.  */
       int64_t size = scm_to_int64 (param);
       if (size == -1)
-        {
-          /* What -1 means to curl: up to the first NUL.  */
-          uint8_t *nul = memchr (c_handle->postfields, '\0',
-                                 c_handle->postfieldsize);
-          size = nul ? (int64_t) (nul - c_handle->postfields)
-            : (int64_t) c_handle->postfieldsize;
-        }
-      else if (size > (int64_t) c_handle->postfieldsize)
+        size = (int64_t) (c_handle->postdata_strlen < c_handle->postdata_limit
+                          ? c_handle->postdata_strlen
+                          : c_handle->postdata_limit);
+      else if (size > (int64_t) c_handle->postdata_limit)
         scm_misc_error ("curl-easy-setopt",
                         "size ~A is larger than the ~A bytes of postfields",
                         scm_list_2 (param,
-                                    scm_from_size_t (c_handle->postfieldsize)));
+                                    scm_from_size_t (c_handle->postdata_limit)));
       /* A size below -1 is passed on, for curl to reject.  */
       code = curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDSIZE_LARGE,
                                (curl_off_t) size);
+      if (code == CURLE_OK && c_handle->postdata_copied)
+        c_handle->postdata_limit = (size_t) size;
     }
   else if (scm_is_integer (param))
     {
@@ -1234,10 +1261,11 @@ cl_easy_reset (SCM handle)
 
   curl_easy_reset (c_handle->handle);
   set_default_options (c_handle->handle);
-  /* Curl no longer uses the postfields buffer.  */
+  /* Curl no longer uses the postfields buffer, or any copied data.  */
   free (c_handle->postfields);
   c_handle->postfields = NULL;
   c_handle->postfieldsize = 0;
+  clear_postdata (c_handle);
   c_handle->readport = SCM_BOOL_F;
   c_handle->pending_exception = SCM_BOOL_F;
 

@@ -127,7 +127,9 @@ Return the server's base URL."
 ;;; cleared them.  curl can deliver data after the transfer, for example
 ;;; the reply to the QUIT that closes an FTP connection, sent when the
 ;;; handle is cleaned up or collected.  A minimal FTP server, serving
-;;; one file, checks that this happens without harm.
+;;; one file, gives libcurl a reply to deliver then.  Recent libcurl
+;;; versions do not use the handle's callbacks for it, so these tests
+;;; can only catch a crash with older ones.
 
 (define ftp-quit-count 0)
 (define ftp-mutex (make-mutex))
@@ -190,39 +192,51 @@ Return the server's base URL."
 (define (ftp-quits)
   (with-mutex ftp-mutex ftp-quit-count))
 
-(define (wait-for-quits n)
-  "Wait up to 10 seconds for the server to have seen N QUITs."
-  (let loop ((tries 1000))
+(define (wait-for-quits n seconds)
+  "Wait up to SECONDS for the server to have seen N QUITs."
+  (let loop ((tries (* 100 seconds)))
     (cond ((>= (ftp-quits) n) #t)
           ((zero? tries) #f)
           (else (usleep 10000) (loop (- tries 1))))))
 
 (test-group "data during connection shutdown"
-  (let ((h (curl-easy-init)))
-    (curl-easy-setopt h 'url ftp-url)
-    (curl-easy-setopt h 'noproxy "*")
-    (let ((result (curl-easy-perform h #f #t)))
-      (test-assert "FTP replies are returned as headers"
-        (and (list? result) (contains? (car result) "226 done")))
-      (test-equal "with the file as the body" "hello\n" (cadr result)))
+  (let* ((h (curl-easy-init))
+         (result (begin
+                   (curl-easy-setopt h 'url ftp-url)
+                   (curl-easy-setopt h 'noproxy "*")
+                   (curl-easy-perform h #f #t))))
+    ;; A libcurl built without FTP refuses the URL; then there is
+    ;; nothing to test.  Any other failure still fails the tests.
+    (when (and (not result)
+               (= (curl-error-code) CURLE_UNSUPPORTED_PROTOCOL))
+      (test-skip 4))
+    (test-assert "FTP replies are returned as headers"
+      (and (list? result) (contains? (car result) "226 done")))
+    (test-equal "with the file as the body" "hello\n"
+      (and (list? result) (cadr result)))
+    ;; Whether libcurl sends QUIT here, and from which handle, depends
+    ;; on its version: 8.5.0 sends it from an internal handle, and
+    ;; newer ones, as on Debian GNU/Hurd, may not send it at all.  So
+    ;; give a QUIT time to arrive, but do not require one.  This can
+    ;; only show harm by crashing.
     (curl-easy-cleanup h)
-    (test-assert "curl-easy-cleanup sends QUIT and gets the reply"
-      (wait-for-quits 1)))
-  (let ((h (curl-easy-init)))
-    (curl-easy-setopt h 'url ftp-url)
-    (curl-easy-setopt h 'noproxy "*")
-    (curl-easy-perform h #f #t)
-    (set! h #f)
-    (gc) (gc)
-    ;; This can only show harm by crashing.
-    (test-assert "collecting the handle after an FTP transfer is harmless"
-      (begin
-        ;; Finalizers may not have run yet; more allocation helps.
-        (let loop ((i 0))
-          (unless (or (>= (ftp-quits) 2) (= i 50))
-            (make-bytevector 1000000) (gc) (usleep 20000)
-            (loop (1+ i))))
-        #t))))
+    (test-assert "curl-easy-cleanup after an FTP transfer is harmless"
+      (begin (wait-for-quits 1 2) #t))
+    (let ((h (curl-easy-init)))
+      (curl-easy-setopt h 'url ftp-url)
+      (curl-easy-setopt h 'noproxy "*")
+      (curl-easy-perform h #f #t)
+      (set! h #f)
+      (gc) (gc)
+      ;; This can only show harm by crashing.
+      (test-assert "collecting the handle after an FTP transfer is harmless"
+        (begin
+          ;; Finalizers may not have run yet; more allocation helps.
+          (let loop ((i 0))
+            (unless (or (>= (ftp-quits) 2) (= i 50))
+              (make-bytevector 1000000) (gc) (usleep 20000)
+              (loop (1+ i))))
+          #t)))))
 
 ;;; Forms (CURLOPT_MIMEPOST).  These began as regression tests for the
 ;;; old curl_formadd code (a form set on the wrong object, freed wrongly,
@@ -552,7 +566,29 @@ the boundaries."
       "POST\n" (curl-easy-perform h))
     (curl-easy-reset h)
     (test-equal "after curl-easy-reset the size is not limited" #f
-      (setopt-error-message h 'postfieldsize 10))))
+      (setopt-error-message h 'postfieldsize 10)))
+  ;; curl's own copy of copypostfields data has no terminating NUL
+  ;; either: -1 made it send what followed (42 bytes of a 40-byte copy
+  ;; with libcurl 8.5.0), and a larger size made it drop the copy and
+  ;; read the body from stdin.
+  (let ((h (make-handle))
+        (data (make-string 40 #\a)))
+    (curl-easy-setopt h 'copypostfields data)
+    (curl-easy-setopt h 'postfieldsize -1)
+    (test-equal "copypostfields: -1 sends exactly the data"
+      (string-append "POST\n" data) (curl-easy-perform h))
+    (test-assert "copypostfields: a larger size is refused"
+      (string? (setopt-error-message h 'postfieldsize-large 41)))
+    (curl-easy-setopt h 'postfieldsize 2)
+    (test-equal "copypostfields: a smaller size sends a prefix"
+      "POST\naa" (curl-easy-perform h))
+    (test-equal "copypostfields: a size cannot grow again, as curl would drop its copy"
+      "size 3 is larger than the 2 bytes of postfields"
+      (setopt-error-message h 'postfieldsize 3))
+    (curl-easy-setopt h 'copypostfields (string #\x #\nul #\y))
+    (curl-easy-setopt h 'postfieldsize -1)
+    (test-equal "copypostfields: -1 stops at the first NUL"
+      "POST\nx" (curl-easy-perform h))))
 
 ;;; An empty form, '(), must not be taken for an empty list of strings.
 

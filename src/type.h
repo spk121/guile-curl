@@ -27,6 +27,16 @@ typedef struct handle_post_tag
   CURL *handle;
   uint8_t *postfields;
   size_t postfieldsize;
+  /* While curl sends data given with postfields or copypostfields:
+     nonzero, the most a size option may ask for, and the data's length
+     up to its first NUL, which is what a size of -1 means.  For
+     postfields the limit is the length of the buffer above.  For
+     copypostfields, curl keeps the copy only while the size never
+     grows, so the limit follows each size set.  */
+  int postdata_set;
+  int postdata_copied;
+  size_t postdata_limit;
+  size_t postdata_strlen;
   // curl_off_t postfieldsize_large;
   /* The form given with CURLOPT_MIMEPOST, owned by this handle.  */
   curl_mime *mime;
