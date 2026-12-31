@@ -1,4 +1,4 @@
-For Release 1.0.2 - unreleased
+For Release 1.0.2 - Dec 31, 2026
 
     - When --prefix, --exec-prefix, --libdir, --datarootdir or --datadir
       is given, configure now installs the Guile module, its compiled
@@ -8,6 +8,7 @@ For Release 1.0.2 - unreleased
       these is given.  --with-gnu-filesystem-hierarchy and
       --without-gnu-filesystem-hierarchy choose either layout
       explicitly.
+    - Fix flaky http tests
 
 For Release 1.0.1 - Dec 5, 2026
 
