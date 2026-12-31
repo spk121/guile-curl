@@ -59,6 +59,32 @@ record_transfer_error (CURLcode code)
               curl_easy_strerror (code));
 }
 
+/* The write callback a handle has between transfers: it drops whatever
+   curl delivers, such as a server's reply while a connection is being
+   closed, and refers to no memory.  */
+static size_t
+discard_callback (void *ptr, size_t size, size_t nmemb, void *userdata)
+{
+  (void) ptr;
+  (void) userdata;
+  return size * nmemb;
+}
+
+/* Undo the callbacks that a transfer pointed at buffers in its caller's
+   stack frame.  curl can still deliver data to a handle after the
+   transfer has returned, for example a reply to the QUIT that closes an
+   FTP, POP3 or IMAP connection, which may happen in curl-easy-cleanup or
+   when the handle is garbage collected, so no pointer to that frame may
+   stay in the handle.  */
+static void
+clear_transfer_callbacks (CURL *handle)
+{
+  curl_easy_setopt (handle, CURLOPT_HEADERFUNCTION, NULL);
+  curl_easy_setopt (handle, CURLOPT_HEADERDATA, NULL);
+  curl_easy_setopt (handle, CURLOPT_WRITEFUNCTION, discard_callback);
+  curl_easy_setopt (handle, CURLOPT_WRITEDATA, NULL);
+}
+
 /* Received data (body or headers) is collected here by write_callback
    and converted to a Scheme object once, after the transfer.  */
 struct recv_buffer
@@ -736,8 +762,7 @@ cl_easy_perform (SCM handle, SCM bvflag, SCM headerflag)
   }
   else
   {
-    /* Clear any header callback left over from a previous call, whose
-       HEADERDATA would point into that call's (now dead) stack frame.  */
+    /* No header callback: headers are dropped.  */
     curl_easy_setopt (c_handle->handle, CURLOPT_HEADERFUNCTION, NULL);
     curl_easy_setopt (c_handle->handle, CURLOPT_HEADERDATA, NULL);
   }
@@ -747,6 +772,10 @@ cl_easy_perform (SCM handle, SCM bvflag, SCM headerflag)
   curl_easy_setopt (c_handle->handle, CURLOPT_ERRORBUFFER, error_string);
 
   status = curl_easy_perform (c_handle->handle);
+
+  /* HEADERDATA and WRITEDATA point at BODY and HEADER, in this frame;
+     clear them before this procedure can return or throw.  */
+  clear_transfer_callbacks (c_handle->handle);
 
   /* ERRORBUFFER points at this thread's error_string.  Clear it, so that
      curl never writes there from a later call made on another thread
@@ -981,8 +1010,7 @@ cl_easy_perform_to_fd (SCM handle, SCM fd, SCM offset)
   curl_easy_setopt (c_handle->handle, CURLOPT_NOPROGRESS, 1L);
   curl_easy_setopt (c_handle->handle, CURLOPT_XFERINFOFUNCTION, NULL);
   curl_easy_setopt (c_handle->handle, CURLOPT_XFERINFODATA, NULL);
-  curl_easy_setopt (c_handle->handle, CURLOPT_WRITEFUNCTION, NULL);
-  curl_easy_setopt (c_handle->handle, CURLOPT_WRITEDATA, NULL);
+  clear_transfer_callbacks (c_handle->handle);
   curl_easy_setopt (c_handle->handle, CURLOPT_ERRORBUFFER, NULL);
 
   if (c_handle->transfers < INT_MAX)

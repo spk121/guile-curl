@@ -29,6 +29,7 @@
              (ice-9 binary-ports)
              (rnrs bytevectors)
              (rnrs io ports)
+             (ice-9 rdelim)
              (curl))
 
 (test-begin "regression")
@@ -120,6 +121,108 @@ Return the server's base URL."
     (test-equal "body of the request with headers" "GET\n" (cadr first))
     (test-equal "next request without headers returns only the body"
       "GET\n" second)))
+
+;;; curl-easy-perform also left HEADERDATA and WRITEDATA pointing at its
+;;; own (then dead) stack frame when it returned, and only the next call
+;;; cleared them.  curl can deliver data after the transfer, for example
+;;; the reply to the QUIT that closes an FTP connection, sent when the
+;;; handle is cleaned up or collected.  A minimal FTP server, serving
+;;; one file, checks that this happens without harm.
+
+(define ftp-quit-count 0)
+(define ftp-mutex (make-mutex))
+
+(define (ftp-session client)
+  (define (send line)
+    (put-string client (string-append line "\r\n"))
+    (force-output client))
+  (send "220 test ftp server")
+  (let loop ((data #f))
+    (let ((line (read-line client)))
+      (unless (eof-object? line)
+        (let* ((line (string-trim-right line #\return))
+               (verb (string-upcase
+                      (car (string-split line #\space)))))
+          (cond
+           ((string=? verb "QUIT")
+            (with-mutex ftp-mutex
+              (set! ftp-quit-count (1+ ftp-quit-count)))
+            (send "221 goodbye, sent while the connection closes"))
+           ((string=? verb "EPSV")
+            (let ((sock (socket PF_INET SOCK_STREAM 0)))
+              (bind sock AF_INET INADDR_LOOPBACK 0)
+              (listen sock 1)
+              (send (format #f "229 Entering Extended Passive Mode (|||~a|)"
+                            (sockaddr:port (getsockname sock))))
+              (loop sock)))
+           ((string=? verb "RETR")
+            (send "150 sending")
+            (let ((conn (car (accept data))))
+              (put-string conn "hello\n")
+              (close-port conn)
+              (close-port data))
+            (send "226 done")
+            (loop #f))
+           (else
+            (send (cond
+                   ((string=? verb "USER") "331 password please")
+                   ((string=? verb "PASS") "230 logged in")
+                   ((string=? verb "PWD") "257 \"/\"")
+                   ((string=? verb "TYPE") "200 ok")
+                   ((string=? verb "SIZE") "213 6")
+                   (else "502 not implemented")))
+            (loop data)))))))
+  (close-port client))
+
+(define ftp-url
+  (let ((sock (socket PF_INET SOCK_STREAM 0)))
+    (setsockopt sock SOL_SOCKET SO_REUSEADDR 1)
+    (bind sock AF_INET INADDR_LOOPBACK 0)
+    (listen sock 16)
+    (begin-thread
+     (let loop ()
+       (let ((client (car (accept sock))))
+         (begin-thread (ftp-session client))
+         (loop))))
+    (format #f "ftp://127.0.0.1:~a/file.txt"
+            (sockaddr:port (getsockname sock)))))
+
+(define (ftp-quits)
+  (with-mutex ftp-mutex ftp-quit-count))
+
+(define (wait-for-quits n)
+  "Wait up to 10 seconds for the server to have seen N QUITs."
+  (let loop ((tries 1000))
+    (cond ((>= (ftp-quits) n) #t)
+          ((zero? tries) #f)
+          (else (usleep 10000) (loop (- tries 1))))))
+
+(test-group "data during connection shutdown"
+  (let ((h (curl-easy-init)))
+    (curl-easy-setopt h 'url ftp-url)
+    (curl-easy-setopt h 'noproxy "*")
+    (let ((result (curl-easy-perform h #f #t)))
+      (test-assert "FTP replies are returned as headers"
+        (and (list? result) (contains? (car result) "226 done")))
+      (test-equal "with the file as the body" "hello\n" (cadr result)))
+    (curl-easy-cleanup h)
+    (test-assert "curl-easy-cleanup sends QUIT and gets the reply"
+      (wait-for-quits 1)))
+  (let ((h (curl-easy-init)))
+    (curl-easy-setopt h 'url ftp-url)
+    (curl-easy-setopt h 'noproxy "*")
+    (curl-easy-perform h #f #t)
+    (set! h #f)
+    (gc) (gc)
+    ;; This can only show harm by crashing.
+    (test-assert "collecting the handle after an FTP transfer is harmless"
+      (begin
+        ;; Finalizers may not have run yet; more allocation helps.
+        (let loop ((i 0))
+          (unless (or (>= (ftp-quits) 2) (= i 50))
+            (make-bytevector 1000000) (gc) (usleep 20000)
+            (loop (1+ i))))
+        #t))))
 
 ;;; Forms (CURLOPT_MIMEPOST).  These began as regression tests for the
 ;;; old curl_formadd code (a form set on the wrong object, freed wrongly,

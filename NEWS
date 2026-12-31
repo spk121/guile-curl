@@ -17,6 +17,13 @@ For Release 1.0.2 - Dec 31, 2026
       error, and -1 means the data up to its first NUL byte, or all of
       it.  Programs that pass a size from outside could disclose process
       memory or crash.
+    - curl-easy-perform no longer leaves the handle's header and write
+      callbacks pointing at its own stack frame when it returns.  curl
+      can deliver data after a transfer, such as the reply to the QUIT
+      that closes an FTP, POP3 or IMAP connection when the handle is
+      cleaned up or collected, and depending on the libcurl version
+      that could corrupt memory or crash.  Data delivered between
+      transfers is now dropped.
 
 For Release 1.0.1 - Dec 5, 2026
 
