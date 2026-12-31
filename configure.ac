@@ -1,6 +1,6 @@
 # Process this file with autoconf to produce a configure script
 
-# Copyright 2001, 2013, 2014, 2016, 2017, 2019, 2021, 2025 Michael L Gran
+# Copyright 2001, 2013, 2014, 2016, 2017, 2019, 2021, 2025, 2026 Michael L Gran
 
 # This file is part of guile-curl.
 
@@ -20,7 +20,7 @@
 ##################
 # Package info
 AC_PREREQ([2.71])
-AC_INIT([guile_curl],[1.0.1],[spk121@yahoo.com])
+AC_INIT([guile_curl],[1.0.2],[spk121@yahoo.com])
 AC_CONFIG_AUX_DIR([build-aux])
 AM_INIT_AUTOMAKE([subdir-objects -Wall foreign])
 PKG_PROG_PKG_CONFIG
