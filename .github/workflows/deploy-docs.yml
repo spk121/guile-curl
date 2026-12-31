@@ -42,7 +42,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       # configure needs Guile and libcurl; ./bootstrap needs the autotools
       # and gettext (for Guile's guile.m4); makeinfo is in texinfo.
@@ -50,7 +50,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            autoconf automake libtool pkg-config gettext texinfo \
+            autoconf automake pkg-config gettext texinfo \
             guile-3.0-dev libcurl4-openssl-dev
 
       - name: Bootstrap and configure
@@ -67,14 +67,14 @@ jobs:
           ls doc/guile-curl.html
 
       - name: Setup GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload documentation as artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           # The contents of this directory become the root of the site.
           path: './doc/guile-curl.html/'
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
