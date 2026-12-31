@@ -660,7 +660,18 @@ the boundaries."
     (curl-easy-perform h)
     (test-assert "getinfo conn-id works when libcurl has it (8.2.0)"
       (or (not CURLINFO_CONN_ID)
-          (integer? (curl-easy-getinfo h 'conn-id))))))
+          (integer? (curl-easy-getinfo h 'conn-id))))
+    ;; xfer-id is a curl_off_t, but was read into a long, which is 32
+    ;; bits on Windows: curl wrote 8 bytes into 4.  64-bit Linux cannot
+    ;; show the overflow, only that the value is right.
+    (let ((first (and CURLINFO_XFER_ID (curl-easy-getinfo h 'xfer-id))))
+      (curl-easy-perform h)
+      (test-assert "getinfo xfer-id works when libcurl has it (8.2.0)"
+        (or (not CURLINFO_XFER_ID)
+            (and (integer? first) (>= first 0))))
+      (test-assert "and grows with each transfer"
+        (or (not CURLINFO_XFER_ID)
+            (> (curl-easy-getinfo h 'xfer-id) first))))))
 
 ;;; curl-easy-perform-to-fd, curl-easy-progress and curl-easy-cancel!
 ;;; (from spk121/guile-curl#19 by Nala Ginrut).

@@ -24,6 +24,11 @@ For Release 1.0.2 - Dec 31, 2026
       cleaned up or collected, and depending on the libcurl version
       that could corrupt memory or crash.  Data delivered between
       transfers is now dropped.
+    - curl-easy-getinfo 'xfer-id read libcurl's 64-bit result into a
+      long, so where long is 32 bits, as on Windows, libcurl wrote past
+      it on the stack.  It is now read as a 64-bit value, and every
+      integer getinfo value is checked against the result type that
+      libcurl declares for it.
 
 For Release 1.0.1 - Dec 5, 2026
 

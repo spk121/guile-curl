@@ -474,6 +474,19 @@ free_slist (void *sl)
   curl_slist_free_all ((struct curl_slist *) sl);
 }
 
+/* Every CURLINFO value carries the type of its result in its high bits.
+   Reading a result into a variable of another type would let curl write
+   past it, for example 8 bytes of a curl_off_t into a 32-bit long, so
+   refuse an option filed under the wrong type below.  */
+static void
+check_info_type (CURLINFO option, int type)
+{
+  if ((option & CURLINFO_TYPEMASK) != type)
+    scm_misc_error ("curl-easy-getinfo",
+                    "internal error: getinfo option ~A has another result type",
+                    scm_list_1 (scm_from_int ((int) option)));
+}
+
 SCM DLL_PUBLIC
 cl_easy_getinfo (SCM handle, SCM option)
 {
@@ -539,9 +552,13 @@ cl_easy_getinfo (SCM handle, SCM option)
            || (c_option == CURLINFO_SPEED_UPLOAD_T)
            || (c_option == CURLINFO_STARTTRANSFER_TIME_T)
            || (c_option == CURLINFO_TOTAL_TIME_T)
+#if CURL_AT_LEAST_VERSION(8, 2, 0)
+           || (c_option == CURLINFO_XFER_ID)
+#endif
            )
     {
       curl_off_t c_val;
+      check_info_type (c_option, CURLINFO_OFF_T);
       code = curl_easy_getinfo (c_handle->handle, c_option, &c_val);
       if (code == CURLE_OK)
         return scm_from_int64 ((int64_t) c_val);
@@ -580,12 +597,10 @@ cl_easy_getinfo (SCM handle, SCM option)
 #if CURL_AT_LEAST_VERSION(8, 7, 0)
            || (c_option == CURLINFO_USED_PROXY)
 #endif
-#if CURL_AT_LEAST_VERSION(8, 2, 0)
-           || (c_option == CURLINFO_XFER_ID)
-#endif
            )
     {
       long c_val;
+      check_info_type (c_option, CURLINFO_LONG);
       code = curl_easy_getinfo (c_handle->handle, c_option, &c_val);
       if (code == CURLE_OK)
         return scm_from_long(c_val);
