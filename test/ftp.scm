@@ -84,6 +84,9 @@
 
 (define ftp-url
   (let ((sock (socket PF_INET SOCK_STREAM 0)))
+    ;; Writing to a connection curl has closed must not kill the test
+    ;; with SIGPIPE.  (See start-echo-server! in echo-server.scm.)
+    (sigaction SIGPIPE SIG_IGN)
     (setsockopt sock SOL_SOCKET SO_REUSEADDR 1)
     (bind sock AF_INET INADDR_LOOPBACK 0)
     (listen sock 16)

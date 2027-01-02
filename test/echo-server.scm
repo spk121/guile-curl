@@ -76,6 +76,14 @@
 (define (start-echo-server!)
   "Start the echo server on a free loopback port in a new thread, and
 set base-url to its URL."
+  ;; A reply written to a connection curl has closed, as after a failed
+  ;; upload, raises SIGPIPE, which by default kills the whole test.
+  ;; Guile's server ignores SIGPIPE, but only once its thread runs, and
+  ;; unless CURLOPT_NOSIGNAL is set libcurl saves the SIGPIPE action
+  ;; around each transfer and restores it afterwards: a transfer made
+  ;; just after the server starts can put the default back.  So ignore
+  ;; SIGPIPE before any of that.
+  (sigaction SIGPIPE SIG_IGN)
   (let ((sock (socket PF_INET SOCK_STREAM 0)))
     (setsockopt sock SOL_SOCKET SO_REUSEADDR 1)
     (bind sock AF_INET INADDR_LOOPBACK 0)
