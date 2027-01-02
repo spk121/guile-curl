@@ -139,7 +139,8 @@ TESTS = \
   test/setopt.scm \
   test/stress.scm \
   test/getinfo.scm \
-  test/regression.scm
+  test/regression.scm \
+  test/path-stat.scm
 
 SCM_LOG_DRIVER = \
   $(top_builddir)/libtool $(TESTS_LTDLOPEN) --mode=execute \
