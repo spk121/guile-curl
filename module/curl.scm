@@ -37,6 +37,9 @@
             curl-easy-reset
             curl-error-string
             curl-error-code
+            guile-curl-version
+            curl-version
+            curl-version-full
             %curl-dump-handle
 
             bv->url-encoded-bv
@@ -1043,3 +1046,19 @@ failure."
 (define (curl-error-code)
   "Returns the libcurl error ID of the last error."
   (%curl-error-code))
+
+(define (guile-curl-version)
+  "Return the version of guile-curl as a string, such as \"1.0.2\"."
+  (%guile-curl-version))
+
+(define (curl-version)
+  "Return the version of the libcurl in use as a string, such as
+\"8.5.0\".  This is the libcurl loaded at run time, which may be newer
+than the one guile-curl was built with."
+  (%curl-version))
+
+(define (curl-version-full)
+  "Return libcurl's description of itself and the libraries it uses, as
+returned by curl_version(), such as \"libcurl/8.5.0 OpenSSL/3.0.13
+zlib/1.3 ...\"."
+  (%curl-version-full))

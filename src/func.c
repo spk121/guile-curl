@@ -1187,6 +1187,26 @@ cl_error_code ()
   return scm_from_int ((int) error_code);
 }
 
+SCM DLL_PUBLIC
+cl_guile_curl_version ()
+{
+  return scm_from_utf8_string (PACKAGE_VERSION);
+}
+
+/* The version of the libcurl that is loaded, which can differ from the
+   one guile-curl was built with.  */
+SCM DLL_PUBLIC
+cl_curl_version ()
+{
+  return scm_from_locale_string (curl_version_info (CURLVERSION_NOW)->version);
+}
+
+SCM DLL_PUBLIC
+cl_curl_version_full ()
+{
+  return scm_from_locale_string (curl_version ());
+}
+
 static void
 print_slist (struct curl_slist *sl)
 {
@@ -1295,6 +1315,10 @@ cl_init_func ()
       scm_c_define_gsubr ("%curl-easy-reset", 1, 0, 0, cl_easy_reset);
       scm_c_define_gsubr ("%curl-error-string", 0, 0, 0, cl_error_string);
       scm_c_define_gsubr ("%curl-error-code", 0, 0, 0, cl_error_code);
+      scm_c_define_gsubr ("%guile-curl-version", 0, 0, 0,
+                          cl_guile_curl_version);
+      scm_c_define_gsubr ("%curl-version", 0, 0, 0, cl_curl_version);
+      scm_c_define_gsubr ("%curl-version-full", 0, 0, 0, cl_curl_version_full);
       scm_c_define_gsubr ("%curl-dump-handle", 1, 0, 0, cl_dump_handle);
 
       first = 0;

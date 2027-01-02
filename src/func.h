@@ -37,6 +37,9 @@ SCM DLL_PUBLIC cl_easy_cleanup (SCM handle);
 SCM DLL_PUBLIC cl_easy_reset (SCM handle);
 SCM DLL_PUBLIC cl_error_string (void);
 SCM DLL_PUBLIC cl_error_code (void);
+SCM DLL_PUBLIC cl_guile_curl_version (void);
+SCM DLL_PUBLIC cl_curl_version (void);
+SCM DLL_PUBLIC cl_curl_version_full (void);
 SCM DLL_PUBLIC cl_dump_handle (SCM h);
 
 void cl_init_func (void);

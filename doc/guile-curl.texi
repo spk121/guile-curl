@@ -558,6 +558,23 @@ raise an error without changing them.  They are recorded per thread, so
 another thread's failure does not change them either.
 @end deffn
 
+@deffn Procedure guile-curl-version
+Return the version of guile-curl as a string, such as @code{"1.0.2"}.
+@end deffn
+
+@deffn Procedure curl-version
+Return the version of libcurl as a string, such as @code{"8.5.0"}.  This
+is the libcurl that is loaded at run time, which can be newer than the
+one guile-curl was built with.
+@end deffn
+
+@deffn Procedure curl-version-full
+Return libcurl's own description of itself and the libraries it uses,
+as returned by its @code{curl_version} function: for example,
+@code{"libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 nghttp2/1.59.0"}.
+This is useful in bug reports.
+@end deffn
+
 @deffn Procedure bv->url-encoded-bv bv
 Return a new bytevector in which every byte of the bytevector @var{bv}
 other than an ASCII letter, a digit or one of @code{$ ' ( ) * + , - . /
