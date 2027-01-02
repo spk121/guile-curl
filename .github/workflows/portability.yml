@@ -34,9 +34,11 @@ jobs:
     # Guile is cached, keyed on the commit of spk121/guile it came from.
     # It is saved as soon as it is built, so that a failure in
     # guile-curl's own checks does not lose it.
+    # Cygwin's git, now first on PATH, refuses a checkout made by another
+    # user (the runner's git) unless the directory is marked safe.
     - name: Find the Guile commit
       id: guile
-      run: echo "sha=$(git -C guile-source rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+      run: echo "sha=$(git -c safe.directory='*' -C guile-source rev-parse HEAD)" >> $env:GITHUB_OUTPUT
     - name: Restore the Guile build
       id: guile-cache
       uses: actions/cache/restore@v6
