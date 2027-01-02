@@ -62,8 +62,12 @@
               (curl-easy-setopt h 'socks5-gssapi-nec #t)
               #t))))
       (curl-easy-cleanup h)
+      ;; Without GSSAPI, libcurl refuses the option: older versions
+      ;; with CURLE_NOT_BUILT_IN, newer ones (8.24.0 at least) with
+      ;; CURLE_UNKNOWN_OPTION.
       (or setopt-succeeded?
-          (= (curl-error-code) CURLE_NOT_BUILT_IN)))))
+          (memv (curl-error-code)
+                (list CURLE_NOT_BUILT_IN CURLE_UNKNOWN_OPTION))))))
 (test-assert "'interface \"localhost\"" (check-setopt 'interface "localhost"))
 (test-assert "'localport 8000" (check-setopt 'localport 8000))
 (test-assert "'localportrange 100" (check-setopt 'localportrange 100))

@@ -30,22 +30,53 @@ jobs:
           git lzip xz pkg-config gettext-devel libffi-devel libgc-devel
           libgmp-devel libreadline-devel libunistring-devel libiconv-devel
           libcurl-devel texinfo
+    # Building Guile takes well over an hour on Cygwin, so the installed
+    # Guile is cached, keyed on the commit of spk121/guile it came from.
+    # It is saved as soon as it is built, so that a failure in
+    # guile-curl's own checks does not lose it.
+    - name: Find the Guile commit
+      id: guile
+      run: echo "sha=$(git -C guile-source rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+    - name: Restore the Guile build
+      id: guile-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: guile-prefix
+        key: cygwin-guile-${{ steps.guile.outputs.sha }}
     - name: Build and install Guile
       shell: C:\cygwin\bin\bash.exe -o igncr '{0}'
       run: |
         set -euxo pipefail
         prefix="$(pwd)/guile-prefix"
+        # Use a restored Guile only if it runs.
+        if "$prefix/bin/guile" -c '(exit 0)'; then
+          exit 0
+        fi
+        rm -rf "$prefix"
         cd guile-source
         ./autogen.sh
         ./configure --prefix="$prefix"
         make -j"$(nproc)"
         make install
+    - name: Save the Guile build
+      if: steps.guile-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: guile-prefix
+        key: cygwin-guile-${{ steps.guile.outputs.sha }}
     - name: Build and check guile-curl
       shell: C:\cygwin\bin\bash.exe -o igncr '{0}'
       run: |
         set -euxo pipefail
         export PATH="$(pwd)/guile-prefix/bin:$PATH"
         export PKG_CONFIG_PATH="$(pwd)/guile-prefix/lib/pkgconfig"
+        # aclocal did not find gettext's lib-link.m4 on Cygwin, which
+        # Guile's guile.m4 needs, so add the directory where gettext-devel
+        # installed it.
+        m4="$(find /usr/share -name lib-link.m4 -print -quit)"
+        if [ -n "$m4" ]; then
+          export ACLOCAL_PATH="$(dirname "$m4")${ACLOCAL_PATH:+:$ACLOCAL_PATH}"
+        fi
         ./bootstrap
         ./configure
         make -j"$(nproc)"

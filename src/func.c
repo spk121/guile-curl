@@ -32,9 +32,10 @@ static size_t read_callback (void *ptr, size_t size, size_t nmemb,
 
 /* The error state reported by curl-error-code and curl-error-string.
    It is per thread, so that one thread's failure does not overwrite
-   the error another thread is about to read.  */
-static SCM_THREAD_LOCAL CURLcode error_code = CURLE_OK;
-static SCM_THREAD_LOCAL char error_string[CURL_ERROR_SIZE+1] = "";
+   the error another thread is about to read.  (GUILE_CURL_THREAD_LOCAL
+   comes from configure, since Guile's SCM_THREAD_LOCAL may be empty.)  */
+static GUILE_CURL_THREAD_LOCAL CURLcode error_code = CURLE_OK;
+static GUILE_CURL_THREAD_LOCAL char error_string[CURL_ERROR_SIZE+1] = "";
 
 /* Record a libcurl failure outside a transfer, so that curl-error-code
    and curl-error-string agree: the code, and libcurl's message for it.  */
