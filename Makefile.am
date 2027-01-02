@@ -140,13 +140,20 @@ TESTS = \
   test/stress.scm \
   test/getinfo.scm \
   test/regression.scm \
-  test/path-stat.scm
+  test/path-stat.scm \
+  test/memory.scm \
+  test/errors.scm \
+  test/request-body.scm \
+  test/perform-to-fd.scm \
+  test/options.scm \
+  test/ftp.scm
 
 SCM_LOG_DRIVER = \
   $(top_builddir)/libtool $(TESTS_LTDLOPEN) --mode=execute \
   $(GUILE) --no-auto-compile \
    -L $(abs_srcdir)/module \
    -L $(abs_builddir)/module \
+   -L $(abs_srcdir)/test \
    $(top_srcdir)/build-aux/test-driver.scm
 
 LOG_DRIVER = \
@@ -183,6 +190,7 @@ EXTRA_DIST = \
 	build-aux/test-driver build-aux/test-driver.scm \
 	build-aux/config.rpath \
 	$(TESTS) \
+	test/echo-server.scm \
 	test/profile.scm
 
 
