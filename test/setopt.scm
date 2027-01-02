@@ -54,7 +54,16 @@
 (test-assert "'httpproxytunnel #t" (check-setopt 'httpproxytunnel #t))
 (test-assert "'socks5-gssapi-service \"rcmd/server-fqdn\""
   (check-setopt 'socks5-gssapi-service "rcmd/server-fqdn"))
-(test-assert "'socks5-gssapi-nec #t" (check-setopt 'socks5-gssapi-nec #t))
+(test-assert "'socks5-gssapi-nec #t"
+  (let ((h (curl-easy-init)))
+    (let ((setopt-succeeded?
+           (false-if-exception
+            (begin
+              (curl-easy-setopt h 'socks5-gssapi-nec #t)
+              #t))))
+      (curl-easy-cleanup h)
+      (or setopt-succeeded?
+          (= (curl-error-code) CURLE_NOT_BUILT_IN)))))
 (test-assert "'interface \"localhost\"" (check-setopt 'interface "localhost"))
 (test-assert "'localport 8000" (check-setopt 'localport 8000))
 (test-assert "'localportrange 100" (check-setopt 'localportrange 100))
