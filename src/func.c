@@ -59,6 +59,32 @@ record_transfer_error (CURLcode code)
               curl_easy_strerror (code));
 }
 
+/* The write callback a handle has between transfers: it drops whatever
+   curl delivers, such as a server's reply while a connection is being
+   closed, and refers to no memory.  */
+static size_t
+discard_callback (void *ptr, size_t size, size_t nmemb, void *userdata)
+{
+  (void) ptr;
+  (void) userdata;
+  return size * nmemb;
+}
+
+/* Undo the callbacks that a transfer pointed at buffers in its caller's
+   stack frame.  curl can still deliver data to a handle after the
+   transfer has returned, for example a reply to the QUIT that closes an
+   FTP, POP3 or IMAP connection, which may happen in curl-easy-cleanup or
+   when the handle is garbage collected, so no pointer to that frame may
+   stay in the handle.  */
+static void
+clear_transfer_callbacks (CURL *handle)
+{
+  curl_easy_setopt (handle, CURLOPT_HEADERFUNCTION, NULL);
+  curl_easy_setopt (handle, CURLOPT_HEADERDATA, NULL);
+  curl_easy_setopt (handle, CURLOPT_WRITEFUNCTION, discard_callback);
+  curl_easy_setopt (handle, CURLOPT_WRITEDATA, NULL);
+}
+
 /* Received data (body or headers) is collected here by write_callback
    and converted to a Scheme object once, after the transfer.  */
 struct recv_buffer
@@ -164,6 +190,28 @@ is_blob_option (CURLoption option)
     }
 }
 
+/* Note that curl now sends the LEN bytes at DATA, for the checks made
+   by the size options.  */
+static void
+set_postdata (handle_post_t *c_handle, const uint8_t *data, size_t len,
+              int copied)
+{
+  const uint8_t *nul = len > 0 ? memchr (data, '\0', len) : NULL;
+  c_handle->postdata_set = 1;
+  c_handle->postdata_copied = copied;
+  c_handle->postdata_limit = len;
+  c_handle->postdata_strlen = nul ? (size_t) (nul - data) : len;
+}
+
+static void
+clear_postdata (handle_post_t *c_handle)
+{
+  c_handle->postdata_set = 0;
+  c_handle->postdata_copied = 0;
+  c_handle->postdata_limit = 0;
+  c_handle->postdata_strlen = 0;
+}
+
 SCM DLL_PUBLIC
 cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
 {
@@ -183,12 +231,18 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
         {
           size_t len;
           uint8_t *m = _scm_convert_to_byte_data (param, &len);
+          /* Empty data converts to NULL, but curl takes NULL postfields
+             as none at all; keep a real buffer, so that postfields is
+             non-NULL exactly while curl uses this handle's buffer.  */
+          if (m == NULL)
+            m = scm_calloc (1);
           free (c_handle->postfields);
           c_handle->postfields = m;
           curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDSIZE_LARGE,
                             (curl_off_t) len);
           c_handle->postfieldsize = len;
           code = curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDS, (char *) m);
+          set_postdata (c_handle, m, len, 0);
         }
       else
         scm_misc_error ("curl-easy-setopt",
@@ -207,6 +261,18 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
                             (curl_off_t) len);
           code = curl_easy_setopt (c_handle->handle, CURLOPT_COPYPOSTFIELDS,
                                    m ? (char *) m : "");
+          if (code == CURLE_OK)
+            set_postdata (c_handle, m, len, 1);
+          else
+            {
+              /* The copy failed, and curl still points at the previous
+                 data, maybe the buffer freed below, with the size just
+                 set.  Give it an empty body instead.  */
+              curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDSIZE_LARGE,
+                                (curl_off_t) 0);
+              curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDS, "");
+              set_postdata (c_handle, (const uint8_t *) "", 0, 0);
+            }
           free (m);
           /* Curl no longer uses any buffer kept for CURLOPT_POSTFIELDS.  */
           free (c_handle->postfields);
@@ -286,6 +352,33 @@ cl_easy_setopt (SCM handle, SCM option, SCM param, SCM big)
         scm_misc_error ("curl-easy-setopt",
                         "CURLOPT_MIMEPOST requires a list of form fields",
                         SCM_EOL);
+    }
+  else if ((c_option == CURLOPT_POSTFIELDSIZE
+            || c_option == CURLOPT_POSTFIELDSIZE_LARGE)
+           && c_handle->postdata_set && scm_is_integer (param))
+    {
+      /* Curl sends the data given with postfields, from this handle's
+         buffer, or with copypostfields, from its own copy.  Neither has
+         a terminating NUL, so a size of -1, which asks curl to use
+         strlen, would read past it, and a larger size would make curl
+         send the memory after the buffer, or drop its copy and read the
+         body from stdin.  So -1 becomes the length up to the first NUL,
+         and a larger size is refused.  */
+      int64_t size = scm_to_int64 (param);
+      if (size == -1)
+        size = (int64_t) (c_handle->postdata_strlen < c_handle->postdata_limit
+                          ? c_handle->postdata_strlen
+                          : c_handle->postdata_limit);
+      else if (size > (int64_t) c_handle->postdata_limit)
+        scm_misc_error ("curl-easy-setopt",
+                        "size ~A is larger than the ~A bytes of postfields",
+                        scm_list_2 (param,
+                                    scm_from_size_t (c_handle->postdata_limit)));
+      /* A size below -1 is passed on, for curl to reject.  */
+      code = curl_easy_setopt (c_handle->handle, CURLOPT_POSTFIELDSIZE_LARGE,
+                               (curl_off_t) size);
+      if (code == CURLE_OK && c_handle->postdata_copied)
+        c_handle->postdata_limit = (size_t) size;
     }
   else if (scm_is_integer (param))
     {
@@ -416,6 +509,19 @@ free_slist (void *sl)
   curl_slist_free_all ((struct curl_slist *) sl);
 }
 
+/* Every CURLINFO value carries the type of its result in its high bits.
+   Reading a result into a variable of another type would let curl write
+   past it, for example 8 bytes of a curl_off_t into a 32-bit long, so
+   refuse an option filed under the wrong type below.  */
+static void
+check_info_type (CURLINFO option, int type)
+{
+  if ((option & CURLINFO_TYPEMASK) != type)
+    scm_misc_error ("curl-easy-getinfo",
+                    "internal error: getinfo option ~A has another result type",
+                    scm_list_1 (scm_from_int ((int) option)));
+}
+
 SCM DLL_PUBLIC
 cl_easy_getinfo (SCM handle, SCM option)
 {
@@ -481,9 +587,13 @@ cl_easy_getinfo (SCM handle, SCM option)
            || (c_option == CURLINFO_SPEED_UPLOAD_T)
            || (c_option == CURLINFO_STARTTRANSFER_TIME_T)
            || (c_option == CURLINFO_TOTAL_TIME_T)
+#if CURL_AT_LEAST_VERSION(8, 2, 0)
+           || (c_option == CURLINFO_XFER_ID)
+#endif
            )
     {
       curl_off_t c_val;
+      check_info_type (c_option, CURLINFO_OFF_T);
       code = curl_easy_getinfo (c_handle->handle, c_option, &c_val);
       if (code == CURLE_OK)
         return scm_from_int64 ((int64_t) c_val);
@@ -522,12 +632,10 @@ cl_easy_getinfo (SCM handle, SCM option)
 #if CURL_AT_LEAST_VERSION(8, 7, 0)
            || (c_option == CURLINFO_USED_PROXY)
 #endif
-#if CURL_AT_LEAST_VERSION(8, 2, 0)
-           || (c_option == CURLINFO_XFER_ID)
-#endif
            )
     {
       long c_val;
+      check_info_type (c_option, CURLINFO_LONG);
       code = curl_easy_getinfo (c_handle->handle, c_option, &c_val);
       if (code == CURLE_OK)
         return scm_from_long(c_val);
@@ -704,8 +812,7 @@ cl_easy_perform (SCM handle, SCM bvflag, SCM headerflag)
   }
   else
   {
-    /* Clear any header callback left over from a previous call, whose
-       HEADERDATA would point into that call's (now dead) stack frame.  */
+    /* No header callback: headers are dropped.  */
     curl_easy_setopt (c_handle->handle, CURLOPT_HEADERFUNCTION, NULL);
     curl_easy_setopt (c_handle->handle, CURLOPT_HEADERDATA, NULL);
   }
@@ -715,6 +822,10 @@ cl_easy_perform (SCM handle, SCM bvflag, SCM headerflag)
   curl_easy_setopt (c_handle->handle, CURLOPT_ERRORBUFFER, error_string);
 
   status = curl_easy_perform (c_handle->handle);
+
+  /* HEADERDATA and WRITEDATA point at BODY and HEADER, in this frame;
+     clear them before this procedure can return or throw.  */
+  clear_transfer_callbacks (c_handle->handle);
 
   /* ERRORBUFFER points at this thread's error_string.  Clear it, so that
      curl never writes there from a later call made on another thread
@@ -949,8 +1060,7 @@ cl_easy_perform_to_fd (SCM handle, SCM fd, SCM offset)
   curl_easy_setopt (c_handle->handle, CURLOPT_NOPROGRESS, 1L);
   curl_easy_setopt (c_handle->handle, CURLOPT_XFERINFOFUNCTION, NULL);
   curl_easy_setopt (c_handle->handle, CURLOPT_XFERINFODATA, NULL);
-  curl_easy_setopt (c_handle->handle, CURLOPT_WRITEFUNCTION, NULL);
-  curl_easy_setopt (c_handle->handle, CURLOPT_WRITEDATA, NULL);
+  clear_transfer_callbacks (c_handle->handle);
   curl_easy_setopt (c_handle->handle, CURLOPT_ERRORBUFFER, NULL);
 
   if (c_handle->transfers < INT_MAX)
@@ -1159,6 +1269,11 @@ cl_easy_reset (SCM handle)
 
   curl_easy_reset (c_handle->handle);
   set_default_options (c_handle->handle);
+  /* Curl no longer uses the postfields buffer, or any copied data.  */
+  free (c_handle->postfields);
+  c_handle->postfields = NULL;
+  c_handle->postfieldsize = 0;
+  clear_postdata (c_handle);
   c_handle->readport = SCM_BOOL_F;
   c_handle->pending_exception = SCM_BOOL_F;
 
