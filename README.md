@@ -3,6 +3,7 @@
 [![Ubuntu 22.04](https://github.com/spk121/guile-curl/actions/workflows/ubuntu-22-04.yml/badge.svg?branch=master)](https://github.com/spk121/guile-curl/actions/workflows/ubuntu-22-04.yml)
 [![Ubuntu 24.04](https://github.com/spk121/guile-curl/actions/workflows/ubuntu-24-04.yml/badge.svg?branch=master)](https://github.com/spk121/guile-curl/actions/workflows/ubuntu-24-04.yml)
 [![Debian GNU/Hurd](https://github.com/spk121/guile-curl/actions/workflows/hurd-amd64.yml/badge.svg?branch=master)](https://github.com/spk121/guile-curl/actions/workflows/hurd-amd64.yml)
+[![Cygwin, MSYS2, UCRT64 and FreeBSD](https://github.com/spk121/guile-curl/actions/workflows/portability.yml/badge.svg?branch=master)](https://github.com/spk121/guile-curl/actions/workflows/portability.yml)
 
 guile-curl is a project that has procedures that allow Guile to do
 client-side URL transfers, like requesting documents from http or ftp
