@@ -1,0 +1,191 @@
+name: Cygwin, MSYS2, UCRT64 and FreeBSD
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cygwin:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+    - name: Use Unix line endings
+      run: git config --global core.autocrlf input
+    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7
+      with:
+        repository: spk121/guile
+        ref: main
+        path: guile-source
+    - uses: cygwin/cygwin-install-action@v7
+      with:
+        packages: >-
+          autoconf automake make libtool flex gperf gcc-core
+          git lzip xz pkg-config gettext-devel libffi-devel libgc-devel
+          libgmp-devel libreadline-devel libunistring-devel libiconv-devel
+          libcurl-devel texinfo
+    - name: Build and install Guile
+      shell: C:\cygwin\bin\bash.exe -o igncr '{0}'
+      run: |
+        set -euxo pipefail
+        prefix="$(pwd)/guile-prefix"
+        cd guile-source
+        ./autogen.sh
+        ./configure --prefix="$prefix"
+        make -j"$(nproc)"
+        make install
+    - name: Build and check guile-curl
+      shell: C:\cygwin\bin\bash.exe -o igncr '{0}'
+      run: |
+        set -euxo pipefail
+        export PATH="$(pwd)/guile-prefix/bin:$PATH"
+        export PKG_CONFIG_PATH="$(pwd)/guile-prefix/lib/pkgconfig"
+        ./bootstrap
+        ./configure
+        make -j"$(nproc)"
+        make check
+    - name: Upload failure logs
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: cygwin-logs
+        path: |
+          config.log
+          test-suite.log
+          check_type.log
+          test/*.log
+          guile-source/config.log
+        if-no-files-found: ignore
+
+  msys:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+    - name: Use Unix line endings
+      run: git config --global core.autocrlf input
+    - uses: actions/checkout@v7
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: MSYS
+        install: >-
+          autotools gcc make pkgconf gettext-devel texinfo
+          guile libguile-devel libcurl-devel
+    - name: Build and check guile-curl
+      shell: msys2 -o igncr '{0}'
+      run: |
+        set -euxo pipefail
+        ./bootstrap
+        ./configure
+        make -j"$(nproc)"
+        make check
+    - name: Upload failure logs
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: msys-logs
+        path: |
+          config.log
+          test-suite.log
+          check_type.log
+          test/*.log
+        if-no-files-found: ignore
+
+  ucrt64:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+    - name: Use Unix line endings
+      run: git config --global core.autocrlf input
+    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7
+      with:
+        repository: spk121/guile
+        ref: main
+        path: guile-source
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        install: >-
+          autotools base-devel mingw-w64-ucrt-x86_64-toolchain
+          git flex gperf lzip xz pkgconf gettext-devel texinfo
+          mingw-w64-ucrt-x86_64-pkgconf
+          mingw-w64-ucrt-x86_64-gettext
+          mingw-w64-ucrt-x86_64-gmp
+          mingw-w64-ucrt-x86_64-libffi
+          mingw-w64-ucrt-x86_64-gc
+          mingw-w64-ucrt-x86_64-libiconv
+          mingw-w64-ucrt-x86_64-readline
+          mingw-w64-ucrt-x86_64-libunistring
+          mingw-w64-ucrt-x86_64-curl
+    - name: Build and install Guile
+      shell: msys2 -o igncr '{0}'
+      run: |
+        set -euxo pipefail
+        prefix="$(pwd)/guile-prefix"
+        cd guile-source
+        ./autogen.sh
+        ./configure --prefix="$prefix" --without-threads --enable-jit=no \
+          --enable-mini-gmp --without-64-calls
+        make -j"$(nproc)"
+        make install
+    - name: Build and check guile-curl
+      shell: msys2 -o igncr '{0}'
+      run: |
+        set -euxo pipefail
+        export PATH="$(pwd)/guile-prefix/bin:$PATH"
+        export PKG_CONFIG_PATH="$(pwd)/guile-prefix/lib/pkgconfig:/ucrt64/lib/pkgconfig"
+        ./bootstrap
+        ./configure
+        make -j"$(nproc)"
+        make check
+    - name: Upload failure logs
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ucrt64-logs
+        path: |
+          config.log
+          test-suite.log
+          check_type.log
+          test/*.log
+          guile-source/config.log
+        if-no-files-found: ignore
+
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v7
+    - name: Build and check in FreeBSD
+      uses: vmactions/freebsd-vm@v1
+      with:
+        release: "14"
+        copyback: true
+        prepare: |
+          pkg install -y autoconf automake libtool gettext pkgconf \
+            gmake texinfo guile3 curl
+        run: |
+          set -eu
+          export PATH="/usr/local/bin:$PATH"
+          export MAKE=gmake
+          ./bootstrap
+          ./configure
+          gmake -j"$(sysctl -n hw.ncpu)"
+          gmake check
+    - name: Upload failure logs
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: freebsd-logs
+        path: |
+          config.log
+          test-suite.log
+          check_type.log
+          test/*.log
+        if-no-files-found: ignore
