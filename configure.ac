@@ -20,7 +20,7 @@
 ##################
 # Package info
 AC_PREREQ([2.71])
-AC_INIT([guile_curl],[1.0.2],[spk121@yahoo.com])
+AC_INIT([guile_curl],[1.1.0],[spk121@yahoo.com])
 AC_CONFIG_AUX_DIR([build-aux])
 AM_INIT_AUTOMAKE([subdir-objects -Wall foreign])
 PKG_PROG_PKG_CONFIG
@@ -49,7 +49,9 @@ AC_CONFIG_MACRO_DIR([m4])
 # 1.0.1 is 3:1:0: the library's source changed (empty blob options) but
 # no interface did.  (The restored httppost option is defined in the
 # Scheme module.)
-LIBGUILE_CURL_INTERFACE="3:1:0"
+# 1.0.2 is 3:1:0: only tests changed
+# 1.1.0 is 4:0:0: added version functions modified handle_post_t
+LIBGUILE_CURL_INTERFACE="4:0:0"
 AC_SUBST([LIBGUILE_CURL_INTERFACE])
 
 ##################
