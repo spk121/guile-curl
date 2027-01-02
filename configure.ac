@@ -171,11 +171,13 @@ dnl per thread.  Guile's own SCM_THREAD_LOCAL cannot be used for it: it
 dnl is empty when Guile was built without thread-local storage, as
 dnl FreeBSD's Guile package is, and the state would then be shared by
 dnl all threads.  It is plain C data, so a thread-local variable of
-dnl guile-curl's own is safe whatever Guile chose.
+dnl guile-curl's own is safe whatever Guile chose.  thread_local, a
+dnl keyword in C23, is preferred to C11's _Thread_local, which C23
+dnl deprecates; __thread is GCC's older extension.
 AC_CACHE_CHECK([for a thread-local storage class],
   [guile_curl_cv_thread_local],
   [guile_curl_cv_thread_local=none
-   for keyword in _Thread_local __thread; do
+   for keyword in thread_local _Thread_local __thread; do
      AC_LINK_IFELSE(
        [AC_LANG_PROGRAM([[static $keyword int x; int *f (void) { return &x; }]],
                         [[return *f ();]])],
